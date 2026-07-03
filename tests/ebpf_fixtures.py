@@ -4,6 +4,7 @@ import struct
 
 
 BPF_ALU64_ADD_K = 0x07
+BPF_ALU64_AND_K = 0x57
 BPF_ALU64_MOV_K = 0xB7
 BPF_ALU64_MOV_X = 0xBF
 BPF_ALU_MOV_X = 0xBC
@@ -16,8 +17,42 @@ BPF_LDX_MEM_W = 0x61
 BPF_STX_MEM_B = 0x73
 BPF_STX_MEM_W = 0x63
 
+BPF_MAP_TYPE_HASH = 1
+BPF_MAP_TYPE_ARRAY = 2
+BPF_MAP_TYPE_PERCPU_HASH = 5
+BPF_MAP_TYPE_PERCPU_ARRAY = 6
+BPF_MAP_TYPE_LRU_HASH = 9
+BPF_MAP_TYPE_LRU_PERCPU_HASH = 10
+BPF_MAP_TYPE_QUEUE = 22
+
 BPF_FUNC_MAP_LOOKUP_ELEM = 1
 BPF_FUNC_MAP_UPDATE_ELEM = 2
+BPF_FUNC_MAP_DELETE_ELEM = 3
+BPF_FUNC_PROBE_READ = 4
+BPF_FUNC_KTIME_GET_NS = 5
+BPF_FUNC_TRACE_PRINTK = 6
+BPF_FUNC_GET_PRANDOM_U32 = 7
+BPF_FUNC_GET_SMP_PROCESSOR_ID = 8
+BPF_FUNC_GET_CURRENT_PID_TGID = 14
+BPF_FUNC_GET_CURRENT_UID_GID = 15
+BPF_FUNC_GET_CURRENT_COMM = 16
+BPF_FUNC_GET_CURRENT_TASK = 35
+BPF_FUNC_GET_NUMA_NODE_ID = 42
+BPF_FUNC_GET_SOCKET_COOKIE = 46
+BPF_FUNC_GET_SOCKET_UID = 47
+BPF_FUNC_GET_CURRENT_CGROUP_ID = 80
+BPF_FUNC_PROBE_READ_USER = 112
+BPF_FUNC_PROBE_READ_KERNEL = 113
+BPF_FUNC_JIFFIES64 = 118
+BPF_FUNC_GET_NETNS_COOKIE = 122
+BPF_FUNC_GET_CURRENT_ANCESTOR_CGROUP_ID = 123
+BPF_FUNC_KTIME_GET_BOOT_NS = 125
+BPF_FUNC_GET_CURRENT_TASK_BTF = 158
+BPF_FUNC_KTIME_GET_COARSE_NS = 160
+BPF_FUNC_GET_FUNC_IP = 173
+BPF_FUNC_GET_ATTACH_COOKIE = 174
+BPF_FUNC_KTIME_GET_TAI_NS = 208
+BPF_FUNC_MAP_LOOKUP_PERCPU_ELEM = 195
 
 
 def raw_insn(opcode: int, dst: int = 0, src: int = 0, off: int = 0, imm: int = 0) -> bytes:
@@ -84,6 +119,31 @@ def map_update_then_lookup() -> bytes:
     )
 
 
+def map_update_then_lookup_percpu(cpu: int = 0) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-2),
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0x11),
+            raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-1),
+            load_map_id(dst=1, map_id=0),
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-1),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-2),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=0),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_UPDATE_ELEM),
+            load_map_id(dst=1, map_id=0),
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=cpu),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_LOOKUP_PERCPU_ELEM),
+            raw_insn(BPF_JMP_JEQ_K, dst=0, off=1, imm=0),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=0),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
 def map_update_then_stack_read() -> bytes:
     return b"".join(
         [
@@ -117,6 +177,191 @@ def map_lookup_only() -> bytes:
             raw_insn(BPF_EXIT),
         ]
     )
+
+
+def map_lookup_presence_u32_key(key: int) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=key),
+            raw_insn(BPF_STX_MEM_W, dst=10, src=1, off=-4),
+            load_map_id(dst=1, map_id=0),
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-4),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_LOOKUP_ELEM),
+            raw_insn(BPF_JMP_JEQ_K, dst=0, off=2, imm=0),
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=2),
+            raw_insn(BPF_EXIT),
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=1),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def map_update_delete_then_lookup(value: int) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-2),
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=value),
+            raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-1),
+            load_map_id(dst=1, map_id=0),
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-1),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-2),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=0),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_UPDATE_ELEM),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_DELETE_ELEM),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_LOOKUP_ELEM),
+            raw_insn(BPF_JMP_JEQ_K, dst=0, off=1, imm=0),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=0),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def prandom_mask(mask: int) -> bytes:
+    return (
+        raw_insn(BPF_CALL, imm=BPF_FUNC_GET_PRANDOM_U32)
+        + raw_insn(BPF_ALU64_ADD_K, dst=0, imm=0)
+        + raw_insn(0x57, dst=0, imm=mask)
+        + raw_insn(BPF_EXIT)
+    )
+
+
+def scalar_helper_mask(helper_id: int, mask: int) -> bytes:
+    return (
+        raw_insn(BPF_CALL, imm=helper_id)
+        + raw_insn(0x57, dst=0, imm=mask)
+        + raw_insn(BPF_EXIT)
+    )
+
+
+def ktime_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_KTIME_GET_NS, mask)
+
+
+def jiffies64_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_JIFFIES64, mask)
+
+
+def ktime_boot_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_KTIME_GET_BOOT_NS, mask)
+
+
+def ktime_coarse_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_KTIME_GET_COARSE_NS, mask)
+
+
+def ktime_tai_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_KTIME_GET_TAI_NS, mask)
+
+
+def smp_processor_id_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_SMP_PROCESSOR_ID, mask)
+
+
+def current_pid_tgid_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_CURRENT_PID_TGID, mask)
+
+
+def current_uid_gid_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_CURRENT_UID_GID, mask)
+
+
+def current_task_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_CURRENT_TASK, mask)
+
+
+def current_task_btf_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_CURRENT_TASK_BTF, mask)
+
+
+def current_comm_first_byte_mask(mask: int, size: int = 16) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_X, dst=1, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=1, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_GET_CURRENT_COMM),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def probe_read_stack_u32(
+    value: int,
+    helper_id: int = BPF_FUNC_PROBE_READ_KERNEL,
+    size: int = 4,
+) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=value),
+            raw_insn(BPF_STX_MEM_W, dst=10, src=1, off=-4),
+            raw_insn(BPF_ALU64_MOV_X, dst=1, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=1, imm=-8),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=size),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-4),
+            raw_insn(BPF_CALL, imm=helper_id),
+            raw_insn(BPF_LDX_MEM_W, dst=0, src=10, off=-8),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def numa_node_id_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_NUMA_NODE_ID, mask)
+
+
+def current_cgroup_id_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_CURRENT_CGROUP_ID, mask)
+
+
+def ctx_helper_mask(helper_id: int, mask: int, original_ctx: bool = True) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return (
+        prefix
+        + raw_insn(BPF_CALL, imm=helper_id)
+        + raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask)
+        + raw_insn(BPF_EXIT)
+    )
+
+
+def netns_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_NETNS_COOKIE, mask, original_ctx)
+
+
+def socket_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_SOCKET_COOKIE, mask, original_ctx)
+
+
+def socket_uid_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_SOCKET_UID, mask, original_ctx)
+
+
+def func_ip_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_FUNC_IP, mask, original_ctx)
+
+
+def attach_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_ATTACH_COOKIE, mask, original_ctx)
+
+
+def current_ancestor_cgroup_id_mask(mask: int, level: int = 0) -> bytes:
+    return (
+        raw_insn(BPF_ALU64_MOV_K, dst=1, imm=level)
+        + raw_insn(BPF_CALL, imm=BPF_FUNC_GET_CURRENT_ANCESTOR_CGROUP_ID)
+        + raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask)
+        + raw_insn(BPF_EXIT)
+    )
+
+
+def trace_printk() -> bytes:
+    return raw_insn(BPF_CALL, imm=BPF_FUNC_TRACE_PRINTK) + raw_insn(BPF_EXIT)
 
 
 def packet_byte(offset: int) -> bytes:

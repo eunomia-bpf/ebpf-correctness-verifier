@@ -1,182 +1,239 @@
 # Backend Contract
 
-`ebpf-tv` is intentionally thin. It owns command orchestration, a conservative
-tri-state result model, and test fixtures. It does not reimplement PREVAIL or
-K2-style equivalence algorithms.
+`ebpf-tv` is a conservative equivalence checker. Backends may be incomplete, but
+they must never turn missing evidence into `PASS`.
 
-## Result Model
+## Result Values
 
-Every backend returns one of:
-
-- `PASS`: the backend proved or accepted the requested property in its supported
-  model.
-- `FAIL`: the backend found a verifier rejection, semantic counterexample, or
-  malformed program.
-- `UNKNOWN`: the backend cannot decide because the tool is missing, unsupported,
-  timed out, or returned unrecognized output.
-
-The top-level result is:
+All stages use:
 
 ```text
-FAIL    if any stage is FAIL
-UNKNOWN if no stage is FAIL and at least one stage is UNKNOWN
-PASS    only if every stage is PASS
+PASS    proof or check succeeded
+FAIL    concrete rejection or counterexample
+UNKNOWN unsupported model, missing dependency, timeout, or insufficient metadata
 ```
 
-The supported backend slice is also exposed through:
-
-```bash
-ebpf-tv capabilities
-```
-
-The JSON output is part of the CLI contract for users, agents, and tests that
-need to distinguish supported semantics from known gaps.
-
-## PREVAIL Backend
-
-Purpose:
-
-- safety analysis
-- CFG and abstract-interpretation baseline
-- issue classification for invalid objects
-
-Invocation:
-
-```bash
-prevail OLD_OR_NEW.o SECTION [FUNCTION]
-```
-
-The backend is considered:
-
-- `PASS` when output contains `PASS:`
-- `FAIL` when output contains a verifier or unmarshalling rejection
-- `UNKNOWN` when the requested section/function cannot be found or the tool is
-  unavailable
-
-The optional `make test-prevail-smoke` gate builds a pinned upstream PREVAIL
-checkout and runs `ebpf-tv check` against PREVAIL's minimal object fixture with
-the real PREVAIL binary. This keeps the default test suite lightweight while
-still protecting the project-owned adapter against real PREVAIL output drift.
-
-## Equivalence Backend
-
-The default `identity` backend is only a smoke backend:
-
-- byte-identical objects are `PASS`
-- non-identical objects are `UNKNOWN`
-
-Production equivalence must use either `--equiv-backend k2` or
-`--equiv-backend external`. The external command contract is:
+Overall result precedence is:
 
 ```text
-exit 0 -> PASS
-exit 1 -> FAIL
-exit 2 -> UNKNOWN
-other  -> UNKNOWN
+FAIL > UNKNOWN > PASS
 ```
 
-Arguments can use these placeholders:
-
-- `{old}`
-- `{new}`
-- `{section}`
-- `{function}`
-
-## K2-Derived Backend
-
-K2 source is vendored under `third_party/k2-superopt` with its original MIT
-license. The repository also provides a modern CMake smoke target,
-`k2_ebpf_inst_codegen_test`, that builds K2's eBPF instruction and map-helper
-semantics test against the system Z3 library.
-
-The project exposes K2 through `ebpf-tv check --equiv-backend k2`:
-
-```bash
-ebpf-tv check OLD.o NEW.o \
-  --section xdp \
-  --prevail-bin /path/to/prevail \
-  --equiv-backend k2 \
-  --k2-equiv build/k2_ebpf_equiv \
-  --k2-root third_party/k2-superopt
-```
-
-The first extracted internal backend is `k2_ebpf_equiv`:
-
-```bash
-build/k2_ebpf_equiv --version
-
-build/k2_ebpf_equiv \
-  --old OLD.ins \
-  --new NEW.ins \
-  --map PROGRAM.maps \
-  --desc PROGRAM.desc \
-  --k2-root third_party/k2-superopt
-```
-
-It uses K2's raw eBPF instruction reader, benchmark metadata reader, and
-`validator::is_equal_to` implementation. The project-owned wrapper only handles
-argument validation, K2 working-directory setup, noisy stdout isolation,
-K2/Z3 provenance reporting, JSON result formatting, and exit-code
-normalization:
+The pass rule is:
 
 ```text
-exit 0 -> PASS,    K2 proved equivalence
-exit 1 -> FAIL,    K2 produced a semantic counterexample
-exit 2 -> UNKNOWN, unsupported instruction/model path, malformed input, or K2 error
+PASS =
+  equivalence(old, new) PASS
+  AND all configured rule commands PASS
 ```
 
-Current scope:
+Safety verification is not part of this contract. It must be handled before or
+after `ebpf-tv` by the caller's own load, verifier, or deployment workflow.
 
-- `ebpf-tv` dumps one ELF section from each object using `llvm-objcopy` or
-  `objcopy`
-- `k2_ebpf_equiv` checks raw K2 `.ins` bytecode inputs
-- one shared K2 environment for old/new
-- `--old-section` and `--new-section` can override the shared `--section`
-  value for transformations that move or rename ELF sections
-- known section-prefix program types are checked before K2 is invoked; for
-  example, XDP versus tracepoint returns `FAIL` with `program_type_mismatch`
-  when generated `.desc` metadata would otherwise be used, unclassified
-  different sections return `UNKNOWN` instead of guessing a shared environment
-- automatic K2 `.maps` generation from matching legacy ELF `maps` sections
-  containing `struct bpf_map_def` records when `--k2-map` is omitted
-- generated empty-map environment when no legacy `maps` section exists, no
-  `.BTF` section is present, and `--k2-map` is omitted
-- `UNKNOWN` instead of generated empty maps when no legacy `maps` section exists
-  but `.BTF` metadata is present
-- generated `.desc` metadata when `--k2-desc` is omitted; `--k2-input-type
-  auto` currently maps XDP section prefixes to K2 packet input and unknown
-  sections to constant input
-- packet-like generated inputs use a 64-byte packet bound when
-  `--k2-max-pkt-size` is left at zero
-- `FAIL` when old/new legacy map metadata differs before equivalence checking
-- explicit `.maps` and `.desc` overrides for programs that need packet, context,
-  or map modeling
-- explicit `--k2-old-desc` and `--k2-new-desc` inputs are compared byte-for-byte
-  before K2 is invoked; mismatched program descriptions return `FAIL` with
-  `program_description_mismatch`
-- in-process system Z3, not K2's old z3server path
-- `k2_ebpf_equiv --version` reports the vendored K2 commit and linked Z3
-  version
-- CI covers both distribution `libz3-dev` and a sha256-verified pinned upstream
-  Z3 release build
-- smoke-tested on generated raw eBPF programs and clang-produced ELF objects
-  for byte-identical PASS, ALU and stack-memory equivalent rewrites, and
-  semantic FAIL
-- raw-backend smoke coverage for explicit map metadata and packet-input
-  metadata, including supported PASS and FAIL cases
-- ELF-section frontend coverage for explicit map metadata, automatic legacy map
-  extraction, explicit old/new description matching and mismatch, old/new section
-  overrides, section-inferred program-type mismatch, section-inferred packet
-  metadata, BTF-only map metadata guard on a clang-produced `.BTF` object, and
-  packet-input metadata through `ebpf-tv check --equiv-backend k2`
+## Equivalence Backends
 
-Known gaps:
+The default `identity` backend is deliberately conservative:
 
-- no BTF/loader-derived program description extraction yet; generated `.desc`
-  metadata is intentionally limited to section-prefix inference unless
-  overridden
-- no modern BTF `.maps` extraction or CO-RE relocation modeling yet
-- no automatic program-type/context compatibility extraction from loader or BTF
-  metadata beyond the small section-prefix table yet
-- complex K2 fixtures can still hit old unsupported pointer-model paths and must
-  return `UNKNOWN`
+- byte-identical objects return `PASS`;
+- non-identical objects return `UNKNOWN`.
+
+The SMT backend is selected with one of:
+
+```bash
+--equiv-backend smt
+--equiv-backend builtin
+--equiv-backend experimental-smt
+```
+
+The backend wrapper is configured with:
+
+```bash
+--smt-equiv build/smt_ebpf_equiv
+```
+
+It uses normalized exit codes:
+
+```text
+0 -> PASS
+1 -> FAIL
+2 -> UNKNOWN
+```
+
+## Custom Rules
+
+`--rule-command` adds an optional post-equivalence check. The command runs only
+after the equivalence stage has returned `PASS`.
+
+Available placeholders:
+
+```text
+{old}
+{new}
+{section}
+{old_section}
+{new_section}
+{function}
+```
+
+Rule commands use the same exit-code mapping as the SMT wrapper:
+
+```text
+0 -> PASS
+1 -> FAIL
+2 -> UNKNOWN
+```
+
+Other non-zero exit codes are treated as `UNKNOWN` because the checker cannot
+distinguish an infrastructure error from an unsupported rule case.
+
+## Metadata
+
+The SMT backend extracts the requested ELF section with `llvm-objcopy` or
+`objcopy`, then checks raw eBPF instructions with a shared old/new environment.
+
+Supported metadata paths:
+
+- explicit `--smt-map` and `--smt-desc`;
+- explicit `--smt-old-desc` and `--smt-new-desc`, which must match byte-for-byte;
+- generated empty map metadata when no map metadata is present;
+- legacy `SEC("maps")` `struct bpf_map_def` extraction for matching
+  `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`,
+  `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`, and
+  `BPF_MAP_TYPE_LRU_PERCPU_HASH` maps;
+- libbpf-style BTF `SEC(".maps")` metadata extraction for `__uint` and `__type`
+  map attributes on hash, array, LRU hash, and per-CPU variants;
+- `R_BPF_64_64` ELF relocation patching for map references. Single-map
+  relocations can be unnamed; multi-map BTF relocations must carry symbol names
+  that map to extracted BTF metadata;
+- generated `.desc` metadata from `--smt-input-type` and
+  `--smt-max-pkt-size`;
+- XDP section-prefix inference to packet input.
+
+Unsupported or malformed metadata must return `UNKNOWN`, not `PASS`. Map types
+outside hash, array, LRU hash, and their per-CPU variants, plus BTF map forms
+outside the maintained libbpf `__uint`/`__type` subset, remain unsupported.
+
+## Helper And Map Coverage
+
+The current modeled helper set is:
+
+- `bpf_map_lookup_elem`;
+- `bpf_map_update_elem`;
+- `bpf_map_delete_elem`;
+- `bpf_map_lookup_percpu_elem` for statically visible CPU 0 on per-CPU maps;
+- `bpf_get_prandom_u32`;
+- `bpf_ktime_get_ns`;
+- `bpf_ktime_get_boot_ns`;
+- `bpf_ktime_get_coarse_ns`;
+- `bpf_ktime_get_tai_ns`;
+- `bpf_get_smp_processor_id`;
+- `bpf_get_current_pid_tgid`;
+- `bpf_get_current_uid_gid`;
+- `bpf_get_current_comm` for statically visible 16-byte buffers;
+- `bpf_get_current_task` as a symbolic 64-bit task pointer return;
+- `bpf_get_current_task_btf` as a symbolic 64-bit task pointer return;
+- `bpf_probe_read`, `bpf_probe_read_user`, and `bpf_probe_read_kernel` for
+  statically visible 4-byte copies between modeled memory regions;
+- `bpf_get_numa_node_id`;
+- `bpf_get_current_cgroup_id`;
+- `bpf_get_netns_cookie` for original context arguments;
+- `bpf_get_socket_cookie` for original context arguments;
+- `bpf_get_socket_uid` for original context arguments;
+- `bpf_get_func_ip` for original tracing context arguments;
+- `bpf_get_attach_cookie` for original tracing context arguments;
+- `bpf_get_current_ancestor_cgroup_id` for statically visible ancestor level 0;
+- `bpf_jiffies64`.
+
+Read-only scalar helpers are modeled as fresh symbolic scalar returns shared
+across the two programs by call sequence: 32-bit helpers are zero-extended into
+`R0`, while 64-bit helpers produce full-width symbolic values. The model
+intentionally does not yet encode helper-specific monotonic ordering,
+clock-domain, stability, or range constraints.
+
+`bpf_map_lookup_percpu_elem` is modeled only when the map metadata identifies a
+per-CPU map and the CPU argument is a statically visible constant 0. The helper
+then reuses the current-CPU map value view. Non-per-CPU maps and other CPU
+values remain unsupported and must return `UNKNOWN`.
+
+`bpf_get_current_comm` is modeled as a memory-writing helper for the common
+`TASK_COMM_LEN` case. The raw loader requires `R2` to be a statically visible
+constant 16 at the helper call. The helper returns 0 and writes 16 symbolic
+bytes, shared across old and new programs by call sequence, into the `R1`
+buffer. Other buffer sizes remain unsupported and must return `UNKNOWN`.
+
+`bpf_get_current_task` and `bpf_get_current_task_btf` return symbolic 64-bit
+task pointers shared across old and new programs by call sequence. The model
+does not yet encode task lifetime, BTF task type, or dereference semantics;
+programs that dereference the returned pointer require separate modeled memory
+support.
+
+`bpf_get_netns_cookie`, `bpf_get_socket_cookie`, `bpf_get_func_ip`, and
+`bpf_get_attach_cookie` are modeled as symbolic 64-bit scalars only when `R1`
+is the original program context argument. `bpf_get_socket_uid` uses the same
+context restriction with a zero-extended symbolic 32-bit return. Modified
+context arguments remain unsupported and must return `UNKNOWN`.
+
+`bpf_get_current_ancestor_cgroup_id` is modeled as a symbolic 64-bit scalar
+only when `R1` is a statically visible constant 0. Other ancestor levels remain
+unsupported and must return `UNKNOWN`.
+
+`bpf_probe_read`, `bpf_probe_read_user`, and `bpf_probe_read_kernel` are modeled
+as success-only bounded memory-copy helpers. The raw loader requires `R2` to be
+a statically visible constant 4. The SMT model copies bytes from the `R3` source
+pointer to the `R1` destination pointer when both resolve to modeled memory.
+Other sizes, unmodeled unsafe kernel/user pointers, and `*_str` string-copy
+helpers remain unsupported and must return `UNKNOWN`.
+
+Calls to helpers outside the modeled set must return `UNKNOWN`. They must not be
+treated as no-ops or unconstrained success.
+
+The current map model supports hash maps as generic key/value maps over explicit
+`.maps` metadata, legacy `SEC("maps")` `struct bpf_map_def` extraction, or the
+supported libbpf-style BTF map metadata subset. LRU hash maps use the same
+hash-compatible model; LRU eviction, capacity pressure, and update flags remain
+outside the precise modeled slice. Array maps are modeled as `u32`-key
+fixed-slot maps: lookup observes `max_entries` bounds, update writes the fixed
+slot when in bounds and does not mutate out of bounds, and delete fails without
+mutating the map. Exact array update errno values remain outside the precise
+modeled slice. Per-CPU hash, LRU hash, and array maps are modeled as the current
+CPU's value copy using the corresponding hash-compatible or array-compatible
+model; cross-CPU value copies and CPU range constraints remain outside the
+precise modeled slice.
+
+## Stage Naming
+
+Stable stage families:
+
+```text
+input_*
+extract_*
+smt_*
+equivalence
+rule_*
+doctor_*
+```
+
+Stage reasons should be specific enough for CI and agents to distinguish:
+
+- missing input or tool;
+- section extraction failure;
+- program-type mismatch;
+- metadata mismatch;
+- unsupported BTF/CO-RE metadata;
+- equivalence counterexample;
+- custom rule rejection or unsupported rule result.
+
+## Raw Wrapper
+
+`smt_ebpf_equiv` accepts raw instruction and metadata files:
+
+```bash
+build/smt_ebpf_equiv \
+  --old old.ins \
+  --new new.ins \
+  --map program.maps \
+  --desc program.desc
+```
+
+It emits JSON on stdout and backend logs on stderr. The wrapper must not require
+a source-tree root argument.

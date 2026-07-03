@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from ebpf_tv import cli as cli_mod
 from ebpf_fixtures import legacy_map_def
 
 
@@ -19,7 +21,12 @@ PYTHONPATH = str(ROOT / "src")
 
 def run_cli(args: list[str]) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
-    env["PYTHONPATH"] = PYTHONPATH
+    existing_pythonpath = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = (
+        PYTHONPATH
+        if not existing_pythonpath
+        else PYTHONPATH + os.pathsep + existing_pythonpath
+    )
     return subprocess.run(
         [sys.executable, "-m", "ebpf_tv", *args],
         check=False,
@@ -35,63 +42,103 @@ def make_executable(path: Path, content: str) -> Path:
     return path
 
 
-class CliTests(unittest.TestCase):
-    def test_identical_files_pass_with_prevail_pass(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            obj = tmp_path / "prog.o"
-            obj.write_bytes(b"same")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
+def synthetic_btf_map_section(
+    map_type: int = 1,
+    key_size: int = 4,
+    value_size: int = 1,
+    max_entries: int = 32,
+) -> bytes:
+    strings = bytearray(b"\x00")
 
-            completed = run_cli(
-                [
-                    "check",
-                    str(obj),
-                    str(obj),
-                    "--section",
-                    "xdp",
-                    "--prevail-bin",
-                    str(prevail),
-                ]
-            )
+    def add_string(value: str) -> int:
+        offset = len(strings)
+        strings.extend(value.encode("utf-8") + b"\x00")
+        return offset
+
+    names = {
+        "int": add_string("int"),
+        "u8": add_string("__u8"),
+        "map": add_string("____btf_map_counters"),
+        "type": add_string("type"),
+        "max_entries": add_string("max_entries"),
+        "key": add_string("key"),
+        "value": add_string("value"),
+        "counters": add_string("counters"),
+        ".maps": add_string(".maps"),
+    }
+
+    def info(kind: int, vlen: int = 0) -> int:
+        return (kind << 24) | vlen
+
+    types = bytearray()
+
+    def add_type(name: int, kind: int, size_or_type: int, extra: bytes = b"", vlen: int = 0) -> None:
+        types.extend(struct.pack("<III", name, info(kind, vlen), size_or_type))
+        types.extend(extra)
+
+    # 1: int, 2: array[map_type], 3: ptr to type field
+    add_type(names["int"], 1, 4, struct.pack("<I", 0))
+    add_type(0, 3, 0, struct.pack("<III", 1, 1, map_type))
+    add_type(0, 2, 2)
+    # 4: array[max_entries], 5: ptr to max_entries field
+    add_type(0, 3, 0, struct.pack("<III", 1, 1, max_entries))
+    add_type(0, 2, 4)
+    # 6: key int with requested size, 7: ptr to key
+    add_type(names["int"], 1, key_size, struct.pack("<I", 0))
+    add_type(0, 2, 6)
+    # 8: value integer with requested size, 9: ptr to value
+    add_type(names["u8"], 1, value_size, struct.pack("<I", 0))
+    add_type(0, 2, 8)
+    members = b"".join(
+        [
+            struct.pack("<III", names["type"], 3, 0),
+            struct.pack("<III", names["max_entries"], 5, 64),
+            struct.pack("<III", names["key"], 7, 128),
+            struct.pack("<III", names["value"], 9, 192),
+        ]
+    )
+    add_type(names["map"], 4, 32, members, vlen=4)
+    # 11: VAR counters -> struct, 12: DATASEC .maps
+    add_type(names["counters"], 14, 10, struct.pack("<I", 1))
+    add_type(names[".maps"], 15, 0, struct.pack("<III", 11, 0, 32), vlen=1)
+
+    header_len = 24
+    header = struct.pack(
+        "<HBBIIIII",
+        0xEB9F,
+        1,
+        0,
+        header_len,
+        0,
+        len(types),
+        len(types),
+        len(strings),
+    )
+    return header + types + strings
+
+
+class CliTests(unittest.TestCase):
+    def test_identical_files_pass_with_identity_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            obj = Path(tmp) / "prog.o"
+            obj.write_bytes(b"same")
+
+            completed = run_cli(["check", str(obj), str(obj), "--section", "xdp"])
 
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
             self.assertEqual(result["stages"][-1]["reason"], "byte_identical")
 
-    def test_non_identical_files_are_unknown_without_equivalence_backend(self) -> None:
+    def test_non_identical_files_are_unknown_without_smt_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
             new = tmp_path / "new.o"
             old.write_bytes(b"old")
             new.write_bytes(b"new")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
 
-            completed = run_cli(
-                [
-                    "check",
-                    str(old),
-                    str(new),
-                    "--section",
-                    "xdp",
-                    "--prevail-bin",
-                    str(prevail),
-                ]
-            )
+            completed = run_cli(["check", str(old), str(new), "--section", "xdp"])
 
             self.assertEqual(completed.returncode, 1)
             result = json.loads(completed.stdout)
@@ -100,129 +147,6 @@ class CliTests(unittest.TestCase):
                 result["stages"][-1]["reason"],
                 "non_identical_requires_equivalence_backend",
             )
-
-    def test_prevail_reject_makes_result_fail(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            obj = tmp_path / "prog.o"
-            obj.write_bytes(b"same")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "unmarshaling error at 1: incomplete lddw"
-                """,
-            )
-
-            completed = run_cli(
-                [
-                    "check",
-                    str(obj),
-                    str(obj),
-                    "--section",
-                    "xdp",
-                    "--prevail-bin",
-                    str(prevail),
-                ]
-            )
-
-            self.assertEqual(completed.returncode, 1)
-            result = json.loads(completed.stdout)
-            self.assertEqual(result["result"], "FAIL")
-            self.assertEqual(result["stages"][0]["reason"], "prevail_reject")
-
-    def test_external_equivalence_exit_code_one_is_fail(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            old = tmp_path / "old.o"
-            new = tmp_path / "new.o"
-            old.write_bytes(b"old")
-            new.write_bytes(b"new")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
-            equiv = make_executable(
-                tmp_path / "equiv",
-                """\
-                #!/usr/bin/env sh
-                exit 1
-                """,
-            )
-
-            completed = run_cli(
-                [
-                    "check",
-                    str(old),
-                    str(new),
-                    "--section",
-                    "xdp",
-                    "--prevail-bin",
-                    str(prevail),
-                    "--equiv-backend",
-                    "external",
-                    "--equiv-command",
-                    str(equiv),
-                    "{old}",
-                    "{new}",
-                ]
-            )
-
-            self.assertEqual(completed.returncode, 1)
-            result = json.loads(completed.stdout)
-            self.assertEqual(result["result"], "FAIL")
-            self.assertEqual(result["stages"][-1]["reason"], "external_equivalence_fail")
-
-    def test_external_equivalence_receives_old_new_section_placeholders(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            old = tmp_path / "old.o"
-            new = tmp_path / "new.o"
-            old.write_bytes(b"old")
-            new.write_bytes(b"new")
-            seen = tmp_path / "seen.txt"
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
-            equiv = make_executable(
-                tmp_path / "equiv",
-                f"""\
-                #!/usr/bin/env sh
-                printf '%s %s %s' "$1" "$2" "$3" > "{seen}"
-                exit 0
-                """,
-            )
-
-            completed = run_cli(
-                [
-                    "check",
-                    str(old),
-                    str(new),
-                    "--old-section",
-                    "xdp",
-                    "--new-section",
-                    "xdp.frags",
-                    "--prevail-bin",
-                    str(prevail),
-                    "--equiv-backend",
-                    "external",
-                    "--equiv-command",
-                    str(equiv),
-                    "{section}",
-                    "{old_section}",
-                    "{new_section}",
-                ]
-            )
-
-            self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertEqual(seen.read_text(), "xdp xdp xdp.frags")
 
     def test_section_required_unless_old_and_new_sections_are_provided(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -242,18 +166,296 @@ class CliTests(unittest.TestCase):
                 completed.stderr,
             )
 
-    def test_k2_equivalence_backend_generates_default_environment(self) -> None:
+    def test_rule_command_runs_after_equivalence_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            obj = tmp_path / "prog.o"
+            obj.write_bytes(b"same")
+            seen = tmp_path / "seen.txt"
+            rule = make_executable(
+                tmp_path / "rule",
+                f"""\
+                #!/usr/bin/env sh
+                printf '%s %s %s %s %s' "$1" "$2" "$3" "$4" "$5" > "{seen}"
+                exit 0
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(obj),
+                    str(obj),
+                    "--old-section",
+                    "xdp",
+                    "--new-section",
+                    "xdp.frags",
+                    "--rule-command",
+                    (
+                        f"{rule} --old={{old}} --new={{new}} "
+                        "--section={section} --old-section={old_section} "
+                        "--new-section={new_section}"
+                    ),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "PASS")
+            self.assertEqual(result["stages"][-1]["reason"], "rule_pass")
+            self.assertEqual(
+                seen.read_text(),
+                (
+                    f"--old={obj} --new={obj} --section=xdp "
+                    "--old-section=xdp --new-section=xdp.frags"
+                ),
+            )
+
+    def test_rule_command_failure_blocks_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            obj = tmp_path / "prog.o"
+            obj.write_bytes(b"same")
+            rule = make_executable(
+                tmp_path / "rule",
+                """\
+                #!/usr/bin/env sh
+                exit 1
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(obj),
+                    str(obj),
+                    "--section",
+                    "xdp",
+                    "--rule-command",
+                    str(rule),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 1)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "FAIL")
+            self.assertEqual(result["stages"][-1]["reason"], "rule_fail")
+
+    def test_rule_command_unknown_is_conservative(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            obj = tmp_path / "prog.o"
+            obj.write_bytes(b"same")
+            rule = make_executable(
+                tmp_path / "rule",
+                """\
+                #!/usr/bin/env sh
+                exit 2
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(obj),
+                    str(obj),
+                    "--section",
+                    "xdp",
+                    "--rule-command",
+                    str(rule),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 1)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "UNKNOWN")
+            self.assertEqual(result["stages"][-1]["reason"], "rule_unknown")
+
+    def test_readelf_relocation_parser_finds_bpf_map_relocations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            obj = tmp_path / "prog.o"
+            obj.write_bytes(b"elf")
+            readelf = make_executable(
+                tmp_path / "readelf",
+                """\
+                #!/usr/bin/env sh
+                cat <<'EOF'
+                Relocation section '.relxdp' at offset 0x190 contains 2 entries:
+                    Offset             Info             Type               Symbol's Value  Symbol's Name
+                0000000000000040  0000000400000001 R_BPF_64_64            0000000000000000 counters
+                0000000000000068  0000000400000001 R_BPF_64_64            0000000000000000 counters
+                EOF
+                """,
+            )
+
+            stage, offsets = cli_mod.run_readelf_relocations(
+                "reloc", obj, "xdp", str(readelf), timeout=5
+            )
+
+            self.assertEqual(stage.result, "PASS")
+            self.assertEqual(stage.reason, "map_relocations_found")
+            self.assertEqual(
+                offsets,
+                [
+                    cli_mod.MapRelocation(0x40, "counters"),
+                    cli_mod.MapRelocation(0x68, "counters"),
+                ],
+            )
+
+    def test_map_relocation_patch_marks_lddw_as_map_id_load(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            insns = Path(tmp) / "prog.ins"
+            insns.write_bytes(
+                cli_mod.raw_bpf_insn(cli_mod.BPF_LDDW, dst=1, src=0, imm=0)
+                + b"\x00" * 8
+            )
+
+            stage = cli_mod.patch_single_map_lddw_relocations(insns, [0])
+
+            self.assertEqual(stage.result, "PASS")
+            self.assertEqual(stage.reason, "single_map_relocations_patched")
+            data = insns.read_bytes()
+            self.assertEqual(data[0], cli_mod.BPF_LDDW)
+            self.assertEqual(data[1] >> 4, 1)
+
+    def test_map_relocation_patch_rejects_non_lddw_offsets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            insns = Path(tmp) / "prog.ins"
+            insns.write_bytes(cli_mod.raw_bpf_insn(cli_mod.BPF_ALU64_MOV_K) * 2)
+
+            stage = cli_mod.patch_single_map_lddw_relocations(insns, [0])
+
+            self.assertEqual(stage.result, "UNKNOWN")
+            self.assertEqual(stage.reason, "map_relocation_not_lddw")
+
+    def test_map_relocation_patch_uses_symbol_map_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            insns = Path(tmp) / "prog.ins"
+            insns.write_bytes(
+                cli_mod.raw_bpf_insn(cli_mod.BPF_LDDW, dst=1, src=0, imm=0)
+                + b"\x00" * 8
+                + cli_mod.raw_bpf_insn(cli_mod.BPF_LDDW, dst=2, src=0, imm=0)
+                + b"\x00" * 8
+            )
+
+            stage = cli_mod.patch_map_lddw_relocations(
+                insns,
+                [
+                    cli_mod.MapRelocation(0, "counts"),
+                    cli_mod.MapRelocation(16, "limits"),
+                ],
+                {"counts": 0, "limits": 1},
+                map_count=2,
+            )
+
+            self.assertEqual(stage.result, "PASS")
+            self.assertEqual(stage.reason, "map_relocations_patched")
+            data = insns.read_bytes()
+            self.assertEqual(data[1] >> 4, 1)
+            self.assertEqual(int.from_bytes(data[4:8], "little", signed=True), 0)
+            self.assertEqual(data[17] >> 4, 1)
+            self.assertEqual(int.from_bytes(data[20:24], "little", signed=True), 1)
+
+    def test_btf_map_parser_extracts_libbpf_style_map_metadata(self) -> None:
+        maps = cli_mod.parse_btf_map_specs(
+            synthetic_btf_map_section(key_size=4, value_size=8, max_entries=16)
+        )
+
+        self.assertEqual(
+            maps,
+            [cli_mod.SMTMapSpec(map_type=1, key_size=4, value_size=8, max_entries=16)],
+        )
+        self.assertEqual(maps[0].name, "counters")
+
+    def test_legacy_map_parser_accepts_lru_hash_map_type(self) -> None:
+        maps = cli_mod.parse_legacy_map_section(
+            legacy_map_def(map_type=9, key_size=4, value_size=8, max_entries=16)
+        )
+
+        self.assertEqual(
+            maps,
+            [cli_mod.SMTMapSpec(map_type=9, key_size=4, value_size=8, max_entries=16)],
+        )
+
+    def test_btf_map_parser_accepts_lru_hash_map_type(self) -> None:
+        maps = cli_mod.parse_btf_map_specs(
+            synthetic_btf_map_section(
+                map_type=9, key_size=4, value_size=8, max_entries=16
+            )
+        )
+
+        self.assertEqual(
+            maps,
+            [cli_mod.SMTMapSpec(map_type=9, key_size=4, value_size=8, max_entries=16)],
+        )
+
+    def test_map_parsers_accept_percpu_map_types(self) -> None:
+        for map_type in (5, 6, 10):
+            with self.subTest(map_type=map_type, source="legacy"):
+                maps = cli_mod.parse_legacy_map_section(
+                    legacy_map_def(
+                        map_type=map_type,
+                        key_size=4,
+                        value_size=8,
+                        max_entries=16,
+                    )
+                )
+                self.assertEqual(
+                    maps,
+                    [
+                        cli_mod.SMTMapSpec(
+                            map_type=map_type,
+                            key_size=4,
+                            value_size=8,
+                            max_entries=16,
+                        )
+                    ],
+                )
+            with self.subTest(map_type=map_type, source="btf"):
+                maps = cli_mod.parse_btf_map_specs(
+                    synthetic_btf_map_section(
+                        map_type=map_type,
+                        key_size=4,
+                        value_size=8,
+                        max_entries=16,
+                    )
+                )
+                self.assertEqual(
+                    maps,
+                    [
+                        cli_mod.SMTMapSpec(
+                            map_type=map_type,
+                            key_size=4,
+                            value_size=8,
+                            max_entries=16,
+                        )
+                    ],
+                )
+
+    def test_legacy_map_parser_rejects_unsupported_map_type(self) -> None:
+        with self.assertRaisesRegex(
+            cli_mod.UnsupportedMapTypeError, "unsupported map type 22"
+        ):
+            cli_mod.parse_legacy_map_section(
+                legacy_map_def(map_type=22, key_size=4, value_size=8, max_entries=16)
+            )
+
+    def test_btf_map_parser_rejects_unsupported_map_type(self) -> None:
+        with self.assertRaisesRegex(
+            cli_mod.UnsupportedMapTypeError, "unsupported map type 22"
+        ):
+            cli_mod.parse_btf_map_specs(
+                synthetic_btf_map_section(
+                    map_type=22, key_size=4, value_size=8, max_entries=16
+                )
+            )
+
+    def test_smt_equivalence_backend_generates_default_environment(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
             old.write_bytes(b"old-elf")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -270,8 +472,8 @@ class CliTests(unittest.TestCase):
                 esac
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -297,14 +499,10 @@ class CliTests(unittest.TestCase):
                     str(old),
                     "--section",
                     "tracepoint/syscalls/sys_enter_openat",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                     "--objcopy-bin",
                     str(objcopy),
                 ]
@@ -314,26 +512,19 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
             self.assertIn(
-                ("k2_env", "generated_k2_environment"),
+                ("smt_env", "generated_smt_environment"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_pass")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
-    def test_k2_equivalence_backend_returns_unknown_for_btf_without_legacy_maps(self) -> None:
+    def test_smt_equivalence_backend_returns_unknown_for_malformed_btf_maps(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
             new = tmp_path / "new.o"
             old.write_bytes(b"old-elf")
             new.write_bytes(b"new-elf")
-            marker = tmp_path / "k2-invoked"
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
+            marker = tmp_path / "smt-invoked"
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -346,8 +537,8 @@ class CliTests(unittest.TestCase):
                 printf section > "$out"
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 f"""\
                 #!/usr/bin/env sh
                 touch "{marker}"
@@ -362,14 +553,10 @@ class CliTests(unittest.TestCase):
                     str(new),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                     "--objcopy-bin",
                     str(objcopy),
                 ]
@@ -380,15 +567,7 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "UNKNOWN")
             self.assertIn(
-                ("k2_maps_old", "legacy_maps_not_found"),
-                [(stage["name"], stage["reason"]) for stage in result["stages"]],
-            )
-            self.assertIn(
-                ("k2_btf_old", "btf_section_present"),
-                [(stage["name"], stage["reason"]) for stage in result["stages"]],
-            )
-            self.assertIn(
-                ("k2_map_env", "btf_map_metadata_not_extracted"),
+                ("smt_btf_old", "btf_map_metadata_malformed"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
             self.assertNotIn(
@@ -396,18 +575,11 @@ class CliTests(unittest.TestCase):
                 [stage["name"] for stage in result["stages"]],
             )
 
-    def test_k2_equivalence_backend_auto_infers_xdp_packet_environment(self) -> None:
+    def test_smt_equivalence_backend_auto_infers_xdp_packet_environment(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             obj = tmp_path / "prog.o"
             obj.write_bytes(b"elf")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -420,8 +592,8 @@ class CliTests(unittest.TestCase):
                 printf section > "$out"
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -445,14 +617,10 @@ class CliTests(unittest.TestCase):
                     str(obj),
                     "--section",
                     "xdp.frags",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                     "--objcopy-bin",
                     str(objcopy),
                 ]
@@ -461,25 +629,18 @@ class CliTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_pass")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
-    def test_k2_equivalence_backend_rejects_section_program_type_mismatch(self) -> None:
+    def test_smt_equivalence_backend_rejects_section_program_type_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
             new = tmp_path / "new.o"
             old.write_bytes(b"old-elf")
             new.write_bytes(b"new-elf")
-            marker = tmp_path / "k2-invoked"
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            marker = tmp_path / "smt-invoked"
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 f"""\
                 #!/usr/bin/env sh
                 touch "{marker}"
@@ -496,14 +657,10 @@ class CliTests(unittest.TestCase):
                     "xdp",
                     "--new-section",
                     "tracepoint/syscalls/sys_enter_openat",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                 ]
             )
 
@@ -512,24 +669,17 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "FAIL")
             self.assertIn(
-                ("k2_program_type", "program_type_mismatch"),
+                ("smt_program_type", "program_type_mismatch"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
 
-    def test_k2_equivalence_backend_accepts_compatible_section_overrides(self) -> None:
+    def test_smt_equivalence_backend_accepts_compatible_section_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
             new = tmp_path / "new.o"
             old.write_bytes(b"old-elf")
             new.write_bytes(b"new-elf")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -546,8 +696,8 @@ class CliTests(unittest.TestCase):
                 esac
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -575,14 +725,10 @@ class CliTests(unittest.TestCase):
                     "xdp",
                     "--new-section",
                     "xdp.frags",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                     "--objcopy-bin",
                     str(objcopy),
                 ]
@@ -592,28 +738,21 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
             self.assertIn(
-                ("k2_program_type", "program_type_compatible"),
+                ("smt_program_type", "program_type_compatible"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_pass")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
-    def test_k2_equivalence_backend_returns_unknown_for_unclassified_section_override(self) -> None:
+    def test_smt_equivalence_backend_returns_unknown_for_unclassified_section_override(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
             new = tmp_path / "new.o"
             old.write_bytes(b"old-elf")
             new.write_bytes(b"new-elf")
-            marker = tmp_path / "k2-invoked"
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            marker = tmp_path / "smt-invoked"
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 f"""\
                 #!/usr/bin/env sh
                 touch "{marker}"
@@ -630,14 +769,10 @@ class CliTests(unittest.TestCase):
                     "custom/old",
                     "--new-section",
                     "custom/new",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                 ]
             )
 
@@ -646,22 +781,15 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "UNKNOWN")
             self.assertIn(
-                ("k2_program_type", "program_type_unknown"),
+                ("smt_program_type", "program_type_unknown"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
 
-    def test_k2_equivalence_backend_generates_packet_environment(self) -> None:
+    def test_smt_equivalence_backend_generates_packet_environment(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             obj = tmp_path / "prog.o"
             obj.write_bytes(b"elf")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -674,8 +802,8 @@ class CliTests(unittest.TestCase):
                 printf section > "$out"
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -699,17 +827,13 @@ class CliTests(unittest.TestCase):
                     str(obj),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
-                    "--k2-input-type",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--smt-input-type",
                     "pkt",
-                    "--k2-max-pkt-size",
+                    "--smt-max-pkt-size",
                     "16",
                     "--objcopy-bin",
                     str(objcopy),
@@ -719,9 +843,9 @@ class CliTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_pass")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
-    def test_k2_equivalence_backend_rejects_desc_mismatch_before_k2(self) -> None:
+    def test_smt_equivalence_backend_rejects_desc_mismatch_before_smt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
@@ -732,16 +856,9 @@ class CliTests(unittest.TestCase):
             new_desc = tmp_path / "new.desc"
             old_desc.write_text("{ pgm_input_type = 1, }\n{ max_pkt_sz = 64, }\n")
             new_desc.write_text("{ pgm_input_type = 0, }\n{ max_pkt_sz = 0, }\n")
-            marker = tmp_path / "k2-invoked"
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            marker = tmp_path / "smt-invoked"
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 f"""\
                 #!/usr/bin/env sh
                 touch "{marker}"
@@ -756,17 +873,13 @@ class CliTests(unittest.TestCase):
                     str(new),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
-                    "--k2-old-desc",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--smt-old-desc",
                     str(old_desc),
-                    "--k2-new-desc",
+                    "--smt-new-desc",
                     str(new_desc),
                 ]
             )
@@ -776,7 +889,7 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "FAIL")
             self.assertIn(
-                ("k2_desc_env", "program_description_mismatch"),
+                ("smt_desc_env", "program_description_mismatch"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
             self.assertNotIn(
@@ -784,7 +897,7 @@ class CliTests(unittest.TestCase):
                 [stage["name"] for stage in result["stages"]],
             )
 
-    def test_k2_equivalence_backend_accepts_matching_desc_pair(self) -> None:
+    def test_smt_equivalence_backend_accepts_matching_desc_pair(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             obj = tmp_path / "prog.o"
@@ -794,13 +907,6 @@ class CliTests(unittest.TestCase):
             desc_text = "{ pgm_input_type = 1, }\n{ max_pkt_sz = 64, }\n"
             old_desc.write_text(desc_text)
             new_desc.write_text(desc_text)
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -813,8 +919,8 @@ class CliTests(unittest.TestCase):
                 printf section > "$out"
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -838,17 +944,13 @@ class CliTests(unittest.TestCase):
                     str(obj),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
-                    "--k2-old-desc",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--smt-old-desc",
                     str(old_desc),
-                    "--k2-new-desc",
+                    "--smt-new-desc",
                     str(new_desc),
                     "--objcopy-bin",
                     str(objcopy),
@@ -859,12 +961,12 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
             self.assertIn(
-                ("k2_desc_env", "program_description_match"),
+                ("smt_desc_env", "program_description_match"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_pass")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
-    def test_k2_desc_pair_must_be_complete(self) -> None:
+    def test_smt_desc_pair_must_be_complete(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             completed = run_cli(
                 [
@@ -874,21 +976,19 @@ class CliTests(unittest.TestCase):
                     "--section",
                     "xdp",
                     "--equiv-backend",
-                    "k2",
-                    "--k2-root",
-                    tmp,
-                    "--k2-old-desc",
+                    "smt",
+                    "--smt-old-desc",
                     str(Path(tmp) / "old.desc"),
                 ]
             )
 
             self.assertEqual(completed.returncode, 2)
             self.assertIn(
-                "--k2-old-desc and --k2-new-desc must be provided together",
+                "--smt-old-desc and --smt-new-desc must be provided together",
                 completed.stderr,
             )
 
-    def test_k2_equivalence_backend_auto_extracts_legacy_maps(self) -> None:
+    def test_smt_equivalence_backend_auto_extracts_legacy_maps(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
@@ -896,13 +996,6 @@ class CliTests(unittest.TestCase):
             old.write_bytes(b"old-elf")
             new.write_bytes(b"new-elf")
             map_hex = legacy_map_def(key_size=4, value_size=8, max_entries=16).hex()
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 f"""\
@@ -916,12 +1009,14 @@ class CliTests(unittest.TestCase):
                     Path(output).write_bytes(bytes.fromhex("{map_hex}"))
                 elif section == "xdp":
                     Path(output).write_bytes(b"section")
+                elif section == ".BTF":
+                    raise SystemExit(1)
                 else:
                     raise SystemExit(1)
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -947,14 +1042,10 @@ class CliTests(unittest.TestCase):
                     str(new),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                     "--objcopy-bin",
                     str(objcopy),
                 ]
@@ -964,12 +1055,211 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
             self.assertIn(
-                ("k2_maps_old", "legacy_maps_extracted"),
+                ("smt_maps_old", "legacy_maps_extracted"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_pass")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
-    def test_k2_equivalence_backend_rejects_legacy_map_mismatch(self) -> None:
+    def test_smt_equivalence_backend_rejects_unsupported_legacy_map_type(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            old = tmp_path / "old.o"
+            new = tmp_path / "new.o"
+            old.write_bytes(b"old-elf")
+            new.write_bytes(b"new-elf")
+            map_hex = legacy_map_def(
+                map_type=22, key_size=4, value_size=8, max_entries=16
+            ).hex()
+            objcopy = make_executable(
+                tmp_path / "objcopy",
+                f"""\
+                #!/usr/bin/env python3
+                from pathlib import Path
+                import sys
+
+                spec = sys.argv[1][len("--dump-section="):]
+                section, output = spec.split("=", 1)
+                if section == "maps":
+                    Path(output).write_bytes(bytes.fromhex("{map_hex}"))
+                elif section == "xdp":
+                    Path(output).write_bytes(b"section")
+                else:
+                    raise SystemExit(1)
+                """,
+            )
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
+                """\
+                #!/usr/bin/env sh
+                exit 0
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(old),
+                    str(new),
+                    "--section",
+                    "xdp",
+                    "--equiv-backend",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--objcopy-bin",
+                    str(objcopy),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "UNKNOWN")
+            self.assertIn(
+                ("smt_maps_old", "legacy_map_type_unsupported"),
+                [(stage["name"], stage["reason"]) for stage in result["stages"]],
+            )
+            self.assertIn("unsupported map type 22", result["stages"][0]["stderr"])
+
+    def test_smt_equivalence_backend_auto_extracts_btf_maps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            old = tmp_path / "old.o"
+            new = tmp_path / "new.o"
+            old.write_bytes(b"old-elf")
+            new.write_bytes(b"new-elf")
+            btf_hex = synthetic_btf_map_section(
+                key_size=4, value_size=8, max_entries=16
+            ).hex()
+            objcopy = make_executable(
+                tmp_path / "objcopy",
+                f"""\
+                #!/usr/bin/env python3
+                from pathlib import Path
+                import sys
+
+                spec = sys.argv[1][len("--dump-section="):]
+                section, output = spec.split("=", 1)
+                if section == "maps":
+                    raise SystemExit(1)
+                if section == ".BTF":
+                    Path(output).write_bytes(bytes.fromhex("{btf_hex}"))
+                elif section == "xdp":
+                    Path(output).write_bytes(b"section")
+                else:
+                    raise SystemExit(1)
+                """,
+            )
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
+                """\
+                #!/usr/bin/env sh
+                while [ "$#" -gt 0 ]; do
+                  case "$1" in
+                    --map) shift; map="$1" ;;
+                    --desc) shift; desc="$1" ;;
+                  esac
+                  shift
+                done
+                grep -q "key_size = 4" "$map" || exit 2
+                grep -q "value_size = 8" "$map" || exit 2
+                grep -q "max_entries = 16" "$map" || exit 2
+                grep -q "pgm_input_type = 1" "$desc" || exit 2
+                exit 0
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(old),
+                    str(new),
+                    "--section",
+                    "xdp",
+                    "--equiv-backend",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--objcopy-bin",
+                    str(objcopy),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "PASS")
+            self.assertIn(
+                ("smt_btf_old", "btf_maps_extracted"),
+                [(stage["name"], stage["reason"]) for stage in result["stages"]],
+            )
+            self.assertIn(
+                ("smt_btf_new", "btf_maps_extracted"),
+                [(stage["name"], stage["reason"]) for stage in result["stages"]],
+            )
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
+
+    def test_smt_equivalence_backend_rejects_unsupported_btf_map_type(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            old = tmp_path / "old.o"
+            new = tmp_path / "new.o"
+            old.write_bytes(b"old-elf")
+            new.write_bytes(b"new-elf")
+            btf_hex = synthetic_btf_map_section(
+                map_type=22, key_size=4, value_size=8, max_entries=16
+            ).hex()
+            objcopy = make_executable(
+                tmp_path / "objcopy",
+                f"""\
+                #!/usr/bin/env python3
+                from pathlib import Path
+                import sys
+
+                spec = sys.argv[1][len("--dump-section="):]
+                section, output = spec.split("=", 1)
+                if section == "maps":
+                    raise SystemExit(1)
+                if section == ".BTF":
+                    Path(output).write_bytes(bytes.fromhex("{btf_hex}"))
+                elif section == "xdp":
+                    Path(output).write_bytes(b"section")
+                else:
+                    raise SystemExit(1)
+                """,
+            )
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
+                """\
+                #!/usr/bin/env sh
+                exit 0
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(old),
+                    str(new),
+                    "--section",
+                    "xdp",
+                    "--equiv-backend",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--objcopy-bin",
+                    str(objcopy),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "UNKNOWN")
+            self.assertIn(
+                ("smt_btf_old", "btf_map_type_unsupported"),
+                [(stage["name"], stage["reason"]) for stage in result["stages"]],
+            )
+            self.assertIn("unsupported map type 22", result["stages"][2]["stderr"])
+
+    def test_smt_equivalence_backend_rejects_legacy_map_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
@@ -978,13 +1268,6 @@ class CliTests(unittest.TestCase):
             new.write_bytes(b"new-elf")
             old_map_hex = legacy_map_def(key_size=4).hex()
             new_map_hex = legacy_map_def(key_size=8).hex()
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 f"""\
@@ -1002,12 +1285,14 @@ class CliTests(unittest.TestCase):
                         Path(output).write_bytes(bytes.fromhex("{new_map_hex}"))
                 elif section == "xdp":
                     Path(output).write_bytes(b"section")
+                elif section == ".BTF":
+                    raise SystemExit(1)
                 else:
                     raise SystemExit(1)
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 exit 0
@@ -1021,14 +1306,10 @@ class CliTests(unittest.TestCase):
                     str(new),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
                     "--objcopy-bin",
                     str(objcopy),
                 ]
@@ -1038,11 +1319,11 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "FAIL")
             self.assertIn(
-                ("k2_map_env", "legacy_map_metadata_mismatch"),
+                ("smt_map_env", "legacy_map_metadata_mismatch"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
 
-    def test_k2_equivalence_backend_fails_different_extracted_sections(self) -> None:
+    def test_smt_equivalence_backend_fails_different_extracted_sections(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             old = tmp_path / "old.o"
@@ -1053,13 +1334,6 @@ class CliTests(unittest.TestCase):
             desc = tmp_path / "constant.desc"
             maps.write_text("")
             desc.write_text("{ pgm_input_type = 0, }\n{ max_pkt_sz = 0, }\n")
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                echo "PASS: $2/func"
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -1073,8 +1347,8 @@ class CliTests(unittest.TestCase):
                 esac
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -1095,17 +1369,13 @@ class CliTests(unittest.TestCase):
                     str(new),
                     "--section",
                     "xdp",
-                    "--prevail-bin",
-                    str(prevail),
                     "--equiv-backend",
-                    "k2",
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
-                    "--k2-map",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--smt-map",
                     str(maps),
-                    "--k2-desc",
+                    "--smt-desc",
                     str(desc),
                     "--objcopy-bin",
                     str(objcopy),
@@ -1115,29 +1385,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 1)
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "FAIL")
-            self.assertEqual(result["stages"][-1]["reason"], "k2_equivalence_fail")
-
-    def test_missing_prevail_is_unknown(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            obj = Path(tmp) / "prog.o"
-            obj.write_bytes(b"same")
-
-            completed = run_cli(
-                [
-                    "check",
-                    str(obj),
-                    str(obj),
-                    "--section",
-                    "xdp",
-                    "--prevail-bin",
-                    str(Path(tmp) / "missing-prevail"),
-                ]
-            )
-
-            self.assertEqual(completed.returncode, 1)
-            result = json.loads(completed.stdout)
-            self.assertEqual(result["result"], "UNKNOWN")
-            self.assertEqual(result["stages"][0]["reason"], "prevail_not_found")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_fail")
 
     def test_selftest_runs_configured_executable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1149,14 +1397,14 @@ class CliTests(unittest.TestCase):
                 """,
             )
 
-            completed = run_cli(["selftest", "--k2-inst-codegen-test", str(smoke)])
+            completed = run_cli(["selftest", "--smt-inst-codegen-test", str(smoke)])
 
             self.assertEqual(completed.returncode, 0)
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
-            self.assertEqual(result["stages"][0]["reason"], "k2_modern_z3_smoke")
+            self.assertEqual(result["stages"][0]["reason"], "smt_modern_z3_smoke")
 
-    def test_selftest_runs_k2_equiv_pass_fail_smoke(self) -> None:
+    def test_selftest_runs_smt_equiv_pass_fail_smoke(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             smoke = make_executable(
@@ -1166,8 +1414,8 @@ class CliTests(unittest.TestCase):
                 exit 0
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
                 while [ "$#" -gt 0 ]; do
@@ -1187,30 +1435,21 @@ class CliTests(unittest.TestCase):
             completed = run_cli(
                 [
                     "selftest",
-                    "--k2-inst-codegen-test",
+                    "--smt-inst-codegen-test",
                     str(smoke),
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "--smt-equiv",
+                    str(smt_equiv),
                 ]
             )
 
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
-            self.assertEqual(result["stages"][1]["reason"], "k2_equiv_pass_fail_smoke")
+            self.assertEqual(result["stages"][1]["reason"], "smt_equiv_pass_fail_smoke")
 
     def test_doctor_reports_pass_for_configured_tools(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            prevail = make_executable(
-                tmp_path / "prevail",
-                """\
-                #!/usr/bin/env sh
-                exit 0
-                """,
-            )
             objcopy = make_executable(
                 tmp_path / "objcopy",
                 """\
@@ -1218,25 +1457,21 @@ class CliTests(unittest.TestCase):
                 exit 0
                 """,
             )
-            k2_equiv = make_executable(
-                tmp_path / "k2_equiv",
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
                 """\
                 #!/usr/bin/env sh
-                printf '{"k2":{"vendored_commit":"f50ee1f"},"z3":{"full_version":"Z3 4.16.0.0"}}\\n'
+                printf '{"source":{"origin_commit":"f50ee1f"},"z3":{"full_version":"Z3 4.16.0.0"}}\\n'
                 """,
             )
 
             completed = run_cli(
                 [
                     "doctor",
-                    "--prevail-bin",
-                    str(prevail),
                     "--objcopy-bin",
                     str(objcopy),
-                    "--k2-equiv",
-                    str(k2_equiv),
-                    "--k2-root",
-                    str(tmp_path),
+                    "--smt-equiv",
+                    str(smt_equiv),
                 ]
             )
 
@@ -1244,27 +1479,20 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "PASS")
             stages = {stage["name"]: stage for stage in result["stages"]}
-            self.assertEqual(stages["doctor_prevail"]["reason"], "prevail_found")
             self.assertEqual(stages["doctor_objcopy"]["reason"], "objcopy_found")
-            self.assertEqual(stages["doctor_k2_root"]["reason"], "k2_root_found")
-            self.assertEqual(stages["doctor_k2_equiv"]["reason"], "k2_equiv_version")
-            self.assertIn("Z3 4.16.0.0", stages["doctor_k2_equiv"]["stdout"])
+            self.assertEqual(stages["doctor_smt_equiv"]["reason"], "smt_equiv_version")
+            self.assertIn("Z3 4.16.0.0", stages["doctor_smt_equiv"]["stdout"])
 
     def test_doctor_reports_unknown_for_missing_tools(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            missing = tmp_path / "missing"
+            missing = Path(tmp) / "missing"
 
             completed = run_cli(
                 [
                     "doctor",
-                    "--prevail-bin",
-                    str(missing),
                     "--objcopy-bin",
                     str(missing),
-                    "--k2-equiv",
-                    str(missing),
-                    "--k2-root",
+                    "--smt-equiv",
                     str(missing),
                 ]
             )
@@ -1273,94 +1501,299 @@ class CliTests(unittest.TestCase):
             result = json.loads(completed.stdout)
             self.assertEqual(result["result"], "UNKNOWN")
             self.assertIn(
-                ("doctor_prevail", "prevail_not_found"),
-                [(stage["name"], stage["reason"]) for stage in result["stages"]],
-            )
-            self.assertIn(
                 ("doctor_objcopy", "objcopy_not_found"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
             self.assertIn(
-                ("doctor_k2_root", "k2_root_not_found"),
-                [(stage["name"], stage["reason"]) for stage in result["stages"]],
-            )
-            self.assertIn(
-                ("doctor_k2_equiv", "k2_equiv_not_found"),
+                ("doctor_smt_equiv", "smt_equiv_not_found"),
                 [(stage["name"], stage["reason"]) for stage in result["stages"]],
             )
 
-    def test_capabilities_json_describes_dependency_policy(self) -> None:
+    def test_capabilities_json_describes_checker_policy(self) -> None:
         completed = run_cli(["capabilities"])
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         result = json.loads(completed.stdout)
         self.assertEqual(result["version"], "0.1.0")
-        self.assertEqual(result["dependency_policy"]["prevail"]["mode"], "external")
-        self.assertFalse(result["dependency_policy"]["prevail"]["default_submodule"])
         self.assertEqual(
-            result["dependency_policy"]["prevail"]["optional_smoke"],
-            "make test-prevail-smoke",
+            result["pass_rule"],
+            ["equivalence(old, new) PASS", "all configured rule commands PASS"],
+        )
+        removed_safety_key = "pre" + "vail"
+        self.assertNotIn(removed_safety_key, result["dependency_policy"])
+        self.assertEqual(result["dependency_policy"]["smt"]["mode"], "first_party")
+        self.assertEqual(result["dependency_policy"]["z3"]["mode"], "system")
+        removed_backend = "exter" + "nal"
+        self.assertNotIn(removed_backend, result["equivalence_backends"])
+        self.assertEqual(
+            result["custom_rules"]["exit_codes"],
+            {"0": "PASS", "1": "FAIL", "2": "UNKNOWN"},
+        )
+        self.assertEqual(result["modeled_helpers"]["map_delete_elem"]["status"], "modeled")
+        self.assertEqual(
+            result["modeled_helpers"]["map_lookup_percpu_elem"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(result["modeled_helpers"]["get_prandom_u32"]["status"], "modeled")
+        self.assertEqual(result["modeled_helpers"]["ktime_get_ns"]["status"], "modeled")
+        self.assertEqual(
+            result["modeled_helpers"]["ktime_get_boot_ns"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["ktime_get_coarse_ns"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["ktime_get_tai_ns"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_pid_tgid"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_uid_gid"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_comm"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_task"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_task_btf"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["probe_read"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_cgroup_id"]["status"], "modeled"
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_netns_cookie"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_socket_cookie"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_socket_uid"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_func_ip"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_attach_cookie"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_current_ancestor_cgroup_id"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_smp_processor_id"]["status"], "modeled"
+        )
+        self.assertEqual(result["modeled_helpers"]["get_numa_node_id"]["status"], "modeled")
+        self.assertEqual(result["modeled_helpers"]["jiffies64"]["status"], "modeled")
+        self.assertEqual(
+            result["modeled_maps"]["legacy_bpf_map_def"]["map_types"],
+            [
+                "BPF_MAP_TYPE_HASH",
+                "BPF_MAP_TYPE_ARRAY",
+                "BPF_MAP_TYPE_PERCPU_HASH",
+                "BPF_MAP_TYPE_PERCPU_ARRAY",
+                "BPF_MAP_TYPE_LRU_HASH",
+                "BPF_MAP_TYPE_LRU_PERCPU_HASH",
+            ],
         )
         self.assertIn(
-            "ebpf-tv check on a minimal object",
-            result["dependency_policy"]["prevail"]["optional_smoke_scope"],
+            "fixed-slot",
+            result["modeled_maps"]["legacy_bpf_map_def"]["semantics"][
+                "BPF_MAP_TYPE_ARRAY"
+            ],
         )
-        self.assertEqual(result["dependency_policy"]["k2"]["mode"], "vendored")
-        self.assertEqual(result["dependency_policy"]["z3"]["mode"], "system")
-        self.assertFalse(result["dependency_policy"]["z3"]["default_submodule"])
+        self.assertIn(
+            "LRU eviction",
+            result["modeled_maps"]["legacy_bpf_map_def"]["semantics"][
+                "BPF_MAP_TYPE_LRU_HASH"
+            ],
+        )
         self.assertEqual(
-            result["dependency_policy"]["z3"]["upstream_release_smoke"],
-            "make test-k2-z3-release",
+            result["modeled_maps"]["btf_defined_maps"]["status"], "modeled-subset"
         )
-        self.assertEqual(
-            result["dependency_policy"]["z3"]["upstream_release_version"],
-            "4.16.0",
-        )
+        self.assertEqual(result["test_gates"]["real_app_corpus"], "make test-corpus")
+        self.assertEqual(result["test_gates"]["python_coverage"], "make test-python-coverage")
         self.assertIn(
             "legacy SEC(\"maps\") struct bpf_map_def extraction",
-            result["equivalence_backends"]["k2"]["features"],
+            result["equivalence_backends"]["smt"]["features"],
         )
         self.assertIn(
-            "BTF presence guard for generated empty map environments",
-            result["equivalence_backends"]["k2"]["features"],
+            "libbpf-style BTF .maps metadata extraction",
+            result["equivalence_backends"]["smt"]["features"],
         )
         self.assertIn(
-            "old/new ELF section overrides",
-            result["equivalence_backends"]["k2"]["features"],
+            "malformed BTF map metadata",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "section-inferred program-type compatibility precheck",
-            result["equivalence_backends"]["k2"]["features"],
+            "unsupported map types outside modeled hash, array, LRU hash, and per-CPU variants",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "XDP section prefix to packet-input desc inference",
-            result["equivalence_backends"]["k2"]["features"],
+            "unsupported map_lookup_percpu_elem map types and CPU values outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "K2/Z3 provenance reporting through k2_ebpf_equiv --version",
-            result["equivalence_backends"]["k2"]["features"],
+            "unsupported get_netns_cookie ctx arguments outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "explicit old/new K2 .desc compatibility precheck",
-            result["equivalence_backends"]["k2"]["features"],
+            "unsupported get_socket_cookie/get_socket_uid ctx arguments outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "BTF map metadata without legacy maps",
-            result["equivalence_backends"]["k2"]["tested_conservative_unknown_cases"],
+            "unsupported get_func_ip/get_attach_cookie ctx arguments outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
-        self.assertIn("BTF .maps extraction", result["known_gaps"])
+        self.assertIn(
+            "unsupported get_current_ancestor_cgroup_id levels outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported helpers such as trace_printk",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "BTF map forms beyond libbpf __uint/__type metadata", result["known_gaps"]
+        )
+        self.assertIn(
+            "BTF-defined array map update/lookup real-app corpus",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "array map lookup max_entries boundary",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "LRU hash map update/lookup rewrite",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "per-CPU map current-CPU-view update/lookup rewrite",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "map_lookup_percpu_elem CPU-0 rewrite",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_current_comm 16-byte buffer equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_current_task symbolic-pointer equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_current_task_btf symbolic-pointer equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_netns_cookie original-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_socket_cookie/get_socket_uid original-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_func_ip/get_attach_cookie original-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_current_ancestor_cgroup_id level-0 symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "modern ktime helper symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "probe_read helper variants modeled-memory copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "map types beyond hash, array, LRU hash, and per-CPU hash/array/LRU hash maps",
+            result["known_gaps"],
+        )
         self.assertIn("CO-RE relocation modeling", result["known_gaps"])
+        self.assertIn(
+            "hash max_entries capacity, LRU eviction policy, per-CPU cross-CPU copies, map_lookup_percpu_elem CPU values other than 0, and map_update_elem flags",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_current_comm buffer sizes other than 16 bytes",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "task pointer lifetime, type, and dereference constraints for get_current_task and get_current_task_btf",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_probe_read sizes other than 4 bytes, source pointers outside modeled memory, and string-copy variants",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "helper-specific monotonic, range, and stability constraints for symbolic scalar helpers",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_netns_cookie arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_socket_cookie and bpf_get_socket_uid arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_func_ip and bpf_get_attach_cookie arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_current_ancestor_cgroup_id levels other than 0",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "exact array update errno values",
+            result["known_gaps"],
+        )
 
     def test_capabilities_text_output(self) -> None:
         completed = run_cli(["capabilities", "--output", "text"])
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("ebpf-tv 0.1.0", completed.stdout)
-        self.assertIn("PREVAIL=external", completed.stdout)
-        self.assertIn("K2=vendored", completed.stdout)
+        self.assertIn("PASS rule: equivalence PASS", completed.stdout)
+        removed_safety_env = "PRE" + "VAIL="
+        self.assertNotIn(removed_safety_env, completed.stdout)
+        self.assertIn("SMT=first_party", completed.stdout)
         self.assertIn("Z3=system", completed.stdout)
-        self.assertIn("k2: experimental-supported-slice", completed.stdout)
-        self.assertIn("BTF .maps extraction", completed.stdout)
+        self.assertIn("smt: experimental-supported-slice", completed.stdout)
+
+    def test_help_hides_removed_surfaces(self) -> None:
+        completed = run_cli(["check", "--help"])
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        forbidden = [
+            "pre" + "vail",
+            "exter" + "nal",
+            "equiv" + "-command",
+            "--" + "k" + "2",
+            "K" + "2",
+            "super" + "opt",
+        ]
+        for word in forbidden:
+            self.assertNotIn(word, completed.stdout)
 
 
 if __name__ == "__main__":

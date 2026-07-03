@@ -6,12 +6,22 @@ Z3_RELEASE_ARCHIVE := $(Z3_RELEASE_DIR)/z3-$(Z3_RELEASE_VERSION)-$(Z3_RELEASE_PL
 Z3_RELEASE_ROOT := $(Z3_RELEASE_DIR)/z3-$(Z3_RELEASE_VERSION)-$(Z3_RELEASE_PLATFORM)
 Z3_RELEASE_URL := https://github.com/Z3Prover/z3/releases/download/z3-$(Z3_RELEASE_VERSION)/z3-$(Z3_RELEASE_VERSION)-$(Z3_RELEASE_PLATFORM).zip
 
-.PHONY: test test-python test-package test-k2-smoke test-k2-z3-release test-examples test-example-k2-xdp test-prevail-smoke
+.PHONY: test test-python test-python-coverage test-package test-smt-smoke test-smt-z3-release test-corpus test-examples test-example-smt-xdp
 
-test: test-python test-package test-examples
+test: test-python test-package test-examples test-corpus
 
 test-python:
 	PYTHONPATH=src python3 -m unittest discover -s tests
+
+test-python-coverage:
+	rm -rf build/python-coverage .coverage .coverage.*
+	COVERAGE_PROCESS_START="$(abspath .coveragerc)" \
+	  PYTHONPATH=tests/coverage_sitecustomize:src \
+	  python3 -m coverage run --parallel-mode -m unittest discover -s tests
+	python3 -m coverage combine
+	python3 -m coverage html -d build/python-coverage/html
+	python3 -m coverage xml -o build/python-coverage/coverage.xml
+	python3 -m coverage report --fail-under=80
 
 test-package:
 	mkdir -p build
@@ -23,10 +33,13 @@ test-package:
 	build/package-smoke-venv/bin/ebpf-tv doctor --help >/dev/null
 	build/package-smoke-venv/bin/ebpf-tv capabilities >/dev/null
 
-test-k2-smoke:
+test-smt-smoke:
 	cmake -S . -B build
-	cmake --build build --target k2_ebpf_inst_codegen_test k2_ebpf_equiv -j
+	cmake --build build --target ebpf_smt_inst_codegen_test smt_ebpf_equiv -j
 	ctest --test-dir build --output-on-failure
+
+test-corpus: test-smt-smoke
+	ctest --test-dir build --output-on-failure -R ebpf_tv_real_app_corpus
 
 $(Z3_RELEASE_ARCHIVE):
 	mkdir -p $(Z3_RELEASE_DIR)
@@ -37,19 +50,16 @@ $(Z3_RELEASE_ROOT): $(Z3_RELEASE_ARCHIVE)
 	rm -rf $@
 	unzip -q $(Z3_RELEASE_ARCHIVE) -d $(Z3_RELEASE_DIR)
 
-test-k2-z3-release: $(Z3_RELEASE_ROOT)
+test-smt-z3-release: $(Z3_RELEASE_ROOT)
 	rm -rf build-z3-release
 	cmake -S . -B build-z3-release \
 	  -DZ3_INCLUDE_DIR="$(abspath $(Z3_RELEASE_ROOT))/include" \
 	  -DZ3_LIBRARY="$(abspath $(Z3_RELEASE_ROOT))/bin/libz3.so"
-	cmake --build build-z3-release --target k2_ebpf_inst_codegen_test k2_ebpf_equiv -j
+	cmake --build build-z3-release --target ebpf_smt_inst_codegen_test smt_ebpf_equiv -j
 	ctest --test-dir build-z3-release --output-on-failure
-	build-z3-release/k2_ebpf_equiv --version | grep '"full_version": "Z3 $(Z3_RELEASE_VERSION).0"'
+	build-z3-release/smt_ebpf_equiv --version | grep '"full_version": "Z3 $(Z3_RELEASE_VERSION).0"'
 
-test-examples: test-example-k2-xdp
+test-examples: test-example-smt-xdp
 
-test-example-k2-xdp: test-k2-smoke
-	scripts/run-k2-xdp-example.sh >/dev/null
-
-test-prevail-smoke:
-	scripts/prevail-smoke.sh
+test-example-smt-xdp: test-smt-smoke
+	scripts/run-smt-xdp-example.sh >/dev/null

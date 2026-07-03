@@ -1,0 +1,59 @@
+#define SEC(NAME) __attribute__((section(NAME), used))
+
+typedef unsigned char __u8;
+typedef unsigned int __u32;
+typedef unsigned long long __u64;
+
+struct bpf_map_def {
+  __u32 type;
+  __u32 key_size;
+  __u32 value_size;
+  __u32 max_entries;
+  __u32 map_flags;
+};
+
+#define BPF_MAP_TYPE_HASH 1
+#define BPF_MAP_TYPE_ARRAY 2
+#define BPF_MAP_TYPE_PERCPU_HASH 5
+#define BPF_MAP_TYPE_PERCPU_ARRAY 6
+#define BPF_MAP_TYPE_LRU_HASH 9
+#define BPF_MAP_TYPE_LRU_PERCPU_HASH 10
+#define BPF_MAP_TYPE_QUEUE 22
+#define XDP_DROP 1
+#define XDP_PASS 2
+#define __uint(name, val) int (*name)[val]
+#define __type(name, val) typeof(val) *name
+
+static void *(*bpf_map_lookup_elem)(void *map, const void *key) = (void *)1;
+static long (*bpf_map_update_elem)(void *map, const void *key, const void *value,
+                                   __u64 flags) = (void *)2;
+static long (*bpf_map_delete_elem)(void *map, const void *key) = (void *)3;
+static __u64 (*bpf_ktime_get_ns)(void) = (void *)5;
+static long (*bpf_trace_printk)(const char *fmt, int fmt_size) = (void *)6;
+static __u32 (*bpf_get_prandom_u32)(void) = (void *)7;
+static __u32 (*bpf_get_smp_processor_id)(void) = (void *)8;
+static __u64 (*bpf_get_current_pid_tgid)(void) = (void *)14;
+static __u64 (*bpf_get_current_uid_gid)(void) = (void *)15;
+static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
+static __u64 (*bpf_get_current_task)(void) = (void *)35;
+static __u32 (*bpf_get_numa_node_id)(void) = (void *)42;
+static __u64 (*bpf_get_socket_cookie)(void *ctx) = (void *)46;
+static __u32 (*bpf_get_socket_uid)(void *ctx) = (void *)47;
+static __u64 (*bpf_get_current_cgroup_id)(void) = (void *)80;
+static __u64 (*bpf_get_current_ancestor_cgroup_id)(int ancestor_level) =
+    (void *)123;
+static long (*bpf_probe_read)(void *dst, __u32 size,
+                              const void *unsafe_ptr) = (void *)4;
+static long (*bpf_probe_read_user)(void *dst, __u32 size,
+                                   const void *unsafe_ptr) = (void *)112;
+static long (*bpf_probe_read_kernel)(void *dst, __u32 size,
+                                     const void *unsafe_ptr) = (void *)113;
+static __u64 (*bpf_get_netns_cookie)(void *ctx) = (void *)122;
+static __u64 (*bpf_ktime_get_boot_ns)(void) = (void *)125;
+static __u64 (*bpf_get_current_task_btf)(void) = (void *)158;
+static __u64 (*bpf_ktime_get_coarse_ns)(void) = (void *)160;
+static __u64 (*bpf_get_func_ip)(void *ctx) = (void *)173;
+static __u64 (*bpf_get_attach_cookie)(void *ctx) = (void *)174;
+static void *(*bpf_map_lookup_percpu_elem)(void *map, const void *key,
+                                           __u32 cpu) = (void *)195;
+static __u64 (*bpf_ktime_get_tai_ns)(void) = (void *)208;

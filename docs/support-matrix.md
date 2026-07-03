@@ -1,0 +1,107 @@
+# Support Matrix
+
+This matrix is the public contract for the currently modeled eBPF semantic
+slice. Anything outside this table should return `UNKNOWN`, not `PASS`.
+
+## Program Inputs
+
+| Input kind | Status | Notes |
+| --- | --- | --- |
+| constant scalar input | Modeled | Used for unknown sections and raw `.ins` smoke tests. |
+| packet pointer input | Modeled | Inferred for XDP sections or selected with `--smt-input-type pkt`. |
+| packet pointer pair / skb modes | Partial | CLI can generate descriptions, but real coverage is still narrow. |
+| loader-derived context structs | Not modeled | CO-RE/BTF context reconstruction is a known gap. |
+
+## Map Metadata
+
+| Metadata source | Status | Notes |
+| --- | --- | --- |
+| explicit `.maps` file | Modeled | Selected with `--smt-map`. |
+| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, or their per-CPU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
+| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, and per-CPU variants. Symbol-named multi-map relocations are patched by map name. |
+| other BTF map forms | Unknown | Map-in-map and non-standard metadata encodings remain unsupported. |
+| other map types | Unknown | Queue, stack, ringbuf, perf-event, prog-array, map-in-map, LPM trie, and storage maps are not modeled as generic key/value maps. |
+
+The current SMT model treats hash maps as generic key/value maps. LRU hash maps
+use the same hash-compatible model; LRU eviction, capacity pressure, and update
+flags remain precision gaps. Per-CPU hash and LRU hash maps use the same
+hash-compatible model for the current CPU's value copy; cross-CPU copies and
+CPU range constraints remain precision gaps. Array maps use `u32` keys and fixed value slots:
+in-bounds lookup returns the slot address, out-of-bounds lookup returns `NULL`,
+in-bounds update writes that slot, and delete fails without mutating the map.
+Per-CPU array maps use the same fixed-slot model for the current CPU's value
+copy. `map_lookup_percpu_elem` is modeled only for statically visible CPU 0 on
+per-CPU map types, where it uses the current-CPU value view; non-per-CPU maps
+and other CPU values return `UNKNOWN`. Exact array update failure errno values
+remain a precision gap. Other map types are rejected during automatic metadata
+extraction rather than silently modeled as ordinary maps.
+
+## Helpers
+
+| Helper | Status | Coverage |
+| --- | --- | --- |
+| `map_lookup_elem` | Modeled | raw smoke, ELF integration, real-app corpus |
+| `map_update_elem` | Modeled | raw smoke, ELF integration, real-app corpus |
+| `map_delete_elem` | Modeled | raw smoke, real-app corpus |
+| `map_lookup_percpu_elem` | Modeled subset | raw smoke, real-app corpus |
+| `get_prandom_u32` | Modeled | raw smoke, real-app corpus |
+| `ktime_get_ns` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `ktime_get_boot_ns` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `ktime_get_coarse_ns` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `ktime_get_tai_ns` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_smp_processor_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_current_pid_tgid` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_current_uid_gid` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_current_comm` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_current_task` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
+| `get_current_task_btf` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
+| `probe_read`, `probe_read_user`, `probe_read_kernel` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_numa_node_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_current_cgroup_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_netns_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
+| `get_socket_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
+| `get_socket_uid` | Modeled subset | raw smoke, XDP real-app corpus |
+| `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_current_ancestor_cgroup_id` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `jiffies64` | Modeled as symbolic scalar | raw smoke |
+| all other helpers | Unknown | must be added with semantics and tests before returning `PASS` |
+
+Read-only scalar helpers are modeled as fresh symbolic scalar returns shared
+across the old and new programs by call sequence. The current model does not
+yet encode helper-specific monotonic ordering, clock domains, stability across
+multiple calls, or range constraints, so those remain known precision gaps.
+`get_current_task` and `get_current_task_btf` follow the same call-sequence
+model for the returned task pointer value; task lifetime, BTF task type, and
+dereference constraints remain outside the modeled slice.
+`get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_func_ip`, and
+`get_attach_cookie` are modeled only when the helper receives the original
+program context argument; modified or otherwise untracked context arguments
+remain unsupported and return `UNKNOWN`.
+`get_current_ancestor_cgroup_id` is modeled only for statically visible
+`ancestor_level` 0; other levels remain unsupported and return `UNKNOWN`.
+`get_current_comm` is modeled for the common `TASK_COMM_LEN` case only: the
+buffer size must be a statically visible constant 16, and the helper writes 16
+symbolic bytes shared across old and new programs by call sequence.
+`probe_read`, `probe_read_user`, and `probe_read_kernel` are modeled for
+statically visible 4-byte copies when both the source and destination pointers
+resolve to modeled memory. The helper copies bytes from the source to the
+destination and returns 0. Other sizes, unmodeled unsafe kernel/user pointers,
+and string-copy variants remain unsupported and return `UNKNOWN`.
+
+Unsupported helper calls must not be abstracted as unconstrained success. The
+SMT wrapper reports them as `UNKNOWN` so callers can route those programs to a
+different checker or keep the transformation out of automated deploy.
+
+## Real-Application Corpus
+
+Run:
+
+```bash
+make test-corpus
+```
+
+The corpus compiles C eBPF programs under `tests/real_apps` and checks the
+resulting object files through the public CLI. It is intentionally source-based:
+it catches regressions in clang code generation, ELF section extraction, map
+metadata extraction, helper modeling, and CLI result handling.

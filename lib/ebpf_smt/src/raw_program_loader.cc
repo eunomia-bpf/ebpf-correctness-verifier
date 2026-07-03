@@ -1,0 +1,325 @@
+#include "raw_program_loader.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using namespace std;
+
+namespace {
+
+struct bpf_insn {
+  uint8_t opcode;
+  uint8_t dst_reg : 4;
+  uint8_t src_reg : 4;
+  short off;
+  int imm;
+};
+
+static inline void ltrim(string& s) {
+  s.erase(s.begin(), find_if(s.begin(), s.end(), [](int ch) {
+            return !isspace(ch);
+          }));
+}
+
+static inline void rtrim(string& s) {
+  s.erase(find_if(s.rbegin(), s.rend(), [](int ch) {
+            return !isspace(ch);
+          }).base(),
+          s.end());
+}
+
+static inline void trim(string& s) {
+  ltrim(s);
+  rtrim(s);
+}
+
+void parse_attrs(unordered_map<string, int>& attrs, string line) {
+  attrs.clear();
+  int open_brace_idx = line.find("{");
+  int close_brace_idx = line.find("}");
+  string attr_str(line.substr(open_brace_idx + 2, close_brace_idx - 2));
+  size_t comma_pos = 0;
+
+  while ((comma_pos = attr_str.find(',')) != string::npos) {
+    string assignment = attr_str.substr(0, comma_pos);
+    size_t assign_pos = 0;
+    if ((assign_pos = assignment.find('=')) != string::npos) {
+      string name = assignment.substr(0, assign_pos);
+      string value_str = assignment.substr(assign_pos + 1, assignment.size() - 1);
+      trim(value_str);
+      int value = atoi(&value_str[0]);
+      trim(name);
+      attrs[name] = value;
+    }
+    attr_str.erase(0, comma_pos + 1);
+  }
+}
+
+int extract_pgm_input_type(string line) {
+  unordered_map<string, int> attrs;
+  parse_attrs(attrs, line);
+  return attrs["pgm_input_type"];
+}
+
+int extract_max_pkt_sz(string line) {
+  unordered_map<string, int> attrs;
+  parse_attrs(attrs, line);
+  return attrs["max_pkt_sz"];
+}
+
+map_attr extract_attrs_from_map(string line) {
+  unordered_map<string, int> attrs;
+  parse_attrs(attrs, line);
+  int kernel_map_type = attrs["type"];
+  if (kernel_map_type == 0 || attrs["key_size"] == 0 ||
+      attrs["value_size"] == 0 || attrs["max_entries"] == 0) {
+    throw string("map record has zero fields");
+  }
+  int map_type = MAP_TYPE_default;
+  if (kernel_map_type == BPF_MAP_TYPE_HASH ||
+      kernel_map_type == BPF_MAP_TYPE_PERCPU_HASH ||
+      kernel_map_type == BPF_MAP_TYPE_LRU_HASH ||
+      kernel_map_type == BPF_MAP_TYPE_LRU_PERCPU_HASH) {
+    map_type = MAP_TYPE_hash;
+  } else if (kernel_map_type == BPF_MAP_TYPE_ARRAY ||
+             kernel_map_type == BPF_MAP_TYPE_PERCPU_ARRAY) {
+    map_type = MAP_TYPE_array;
+  } else {
+    throw string("unsupported map type: " + to_string(kernel_map_type));
+  }
+  return map_attr(attrs["key_size"] * NUM_BYTE_BITS,
+                  attrs["value_size"] * NUM_BYTE_BITS, attrs["max_entries"],
+                  map_type, kernel_map_type);
+}
+
+void read_desc(const char* desc_file) {
+  FILE* fp = fopen(desc_file, "r");
+  char* line = nullptr;
+  size_t len = 0;
+
+  if (fp == nullptr) {
+    cerr << "Error: BPF description file could not be opened" << endl;
+    exit(1);
+  }
+
+  int count = 0;
+  while (getline(&line, &len, fp) != -1) {
+    string str(line);
+    if (count == 0) {
+      int n = extract_pgm_input_type(str);
+      cout << "program input type set as " << n << endl;
+      mem_t::set_pgm_input_type(n);
+    } else if (count == 1) {
+      int n = extract_max_pkt_sz(str);
+      cout << "maximum packet size set as " << n << " bytes" << endl;
+      mem_t::set_pkt_sz(n);
+    }
+    count++;
+  }
+  fclose(fp);
+}
+
+void read_maps(const char* map_file) {
+  FILE* fp = fopen(map_file, "r");
+  char* line = nullptr;
+  size_t len = 0;
+
+  if (fp == nullptr) {
+    cerr << "Error: BPF map file could not be opened" << endl;
+    exit(1);
+  }
+
+  while (getline(&line, &len, fp) != -1) {
+    string str(line);
+    map_attr mp = extract_attrs_from_map(str);
+    cout << "add map "
+         << "k_sz: " << mp.key_sz / NUM_BYTE_BITS << " bytes, "
+         << "v_sz: " << mp.val_sz / NUM_BYTE_BITS << " bytes, "
+         << "max_num: " << mp.max_entries << ", "
+         << "type: " << mp.map_type << endl;
+    mem_t::add_map(mp);
+  }
+  fclose(fp);
+}
+
+unsigned int count_symbolic_u32_slots(inst* program, int length) {
+  unsigned int n_randoms_u32 = 0;
+  for (int i = 0; i < length; i++) {
+    if (program[i]._opcode == CALL) {
+      n_randoms_u32 += bpf_helper_symbolic_u32_slots(program[i]._imm);
+    }
+  }
+  return n_randoms_u32;
+}
+
+void validate_bounded_memory_helpers(inst* program, int length) {
+  static constexpr uint64_t task_comm_len = 16;
+  static constexpr uint64_t probe_read_modeled_len = 4;
+  bool has_const[NUM_REGS] = {};
+  uint64_t const_val[NUM_REGS] = {};
+  bool has_original_ctx[NUM_REGS] = {};
+  has_original_ctx[1] = true;
+
+  auto clear_dst = [&](int reg) {
+    if (reg >= 0 && reg < NUM_REGS) {
+      has_const[reg] = false;
+      const_val[reg] = 0;
+      has_original_ctx[reg] = false;
+    }
+  };
+
+  for (int i = 0; i < length; i++) {
+    inst& insn = program[i];
+    switch (insn._opcode) {
+      case MOV64XC:
+      case MOV32XC:
+        has_const[insn._dst_reg] = true;
+        const_val[insn._dst_reg] = static_cast<uint32_t>(insn._imm);
+        has_original_ctx[insn._dst_reg] = false;
+        break;
+      case MOV64XY:
+      case MOV32XY:
+        has_const[insn._dst_reg] = has_const[insn._src_reg];
+        const_val[insn._dst_reg] = const_val[insn._src_reg];
+        has_original_ctx[insn._dst_reg] = has_original_ctx[insn._src_reg];
+        break;
+      case ADD64XC:
+      case ADD32XC:
+        if (has_const[insn._dst_reg]) {
+          const_val[insn._dst_reg] += static_cast<int64_t>(insn._imm);
+        }
+        has_original_ctx[insn._dst_reg] = false;
+        break;
+      case LDDW:
+        has_const[insn._dst_reg] = true;
+        const_val[insn._dst_reg] = static_cast<uint32_t>(insn._imm);
+        has_original_ctx[insn._dst_reg] = false;
+        break;
+      case CALL:
+        if (insn._imm == BPF_FUNC_get_current_comm) {
+          if (!has_const[2] || const_val[2] != task_comm_len) {
+            throw string("unsupported bpf_get_current_comm size; expected constant 16");
+          }
+        } else if (bpf_helper_is_probe_read(insn._imm)) {
+          if (!has_const[2] || const_val[2] != probe_read_modeled_len) {
+            throw string("unsupported bpf_probe_read size; expected constant 4");
+          }
+        } else if (insn._imm == BPF_FUNC_map_lookup_percpu_elem) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              !bpf_map_type_is_percpu(mem_t::map_kernel_type(const_val[1]))) {
+            throw string("unsupported bpf_map_lookup_percpu_elem map; expected statically visible per-CPU map");
+          }
+          if (!has_const[3] || const_val[3] != 0) {
+            throw string("unsupported bpf_map_lookup_percpu_elem cpu; expected constant 0");
+          }
+        } else if (insn._imm == BPF_FUNC_get_current_ancestor_cgroup_id) {
+          if (!has_const[1] || const_val[1] != 0) {
+            throw string("unsupported bpf_get_current_ancestor_cgroup_id ancestor_level; expected constant 0");
+          }
+        } else if (bpf_helper_returns_ctx_symbolic_u64(insn._imm) ||
+                   bpf_helper_returns_ctx_symbolic_u32(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported " + inst::func_to_str(insn._imm) + " ctx; expected original context argument");
+          }
+        }
+        clear_dst(0);
+        break;
+      default:
+        if (inst::is_valid_opcode(insn._opcode) &&
+            (insn.get_opcode_type() == OP_OTHERS || insn.get_opcode_type() == OP_LD)) {
+          clear_dst(insn._dst_reg);
+        }
+        break;
+    }
+  }
+}
+
+void disable_packet_random_values_for_ldindh(inst* program, int length) {
+  for (int i = 0; i < length; i++) {
+    if (program[i]._opcode == LDINDH) {
+      mem_t::_layout._enable_pkt_random_val = false;
+      return;
+    }
+  }
+}
+
+void setup_program_pair(inst* old_program, int old_len, inst* new_program, int new_len) {
+  if (!smt_var::is_win) {
+    inst::max_prog_len = old_len;
+    init_sample_range(old_program, old_len);
+    inst::max_prog_len = new_len;
+    init_sample_range(new_program, new_len);
+  }
+  validate_bounded_memory_helpers(old_program, old_len);
+  validate_bounded_memory_helpers(new_program, new_len);
+  unsigned int n_randoms_u32 = max(count_symbolic_u32_slots(old_program, old_len),
+                                  count_symbolic_u32_slots(new_program, new_len));
+  mem_t::_layout._n_randoms_u32 = n_randoms_u32;
+  disable_packet_random_values_for_ldindh(old_program, old_len);
+  disable_packet_random_values_for_ldindh(new_program, new_len);
+  smt_var::init_static_variables();
+  inst::init_runtime();
+}
+
+void setup_program(inst** program) {
+  setup_program_pair(*program, inst::max_prog_len, *program, inst::max_prog_len);
+}
+
+}  // namespace
+
+void read_raw_insns(inst** program, const char* insn_file) {
+  FILE* fp = fopen(insn_file, "r");
+  if (fp == nullptr) {
+    cerr << "Error: BPF bytecode file could not be opened" << endl;
+    exit(1);
+  }
+
+  vector<inst> insn_vec;
+  bpf_insn input;
+  while (fread(&input, sizeof(bpf_insn), 1, fp)) {
+    inst curr_inst(static_cast<int>(input.opcode),
+                   static_cast<int32_t>(input.src_reg),
+                   static_cast<int32_t>(input.dst_reg),
+                   static_cast<int16_t>(input.off),
+                   static_cast<int32_t>(input.imm));
+    insn_vec.push_back(curr_inst);
+  }
+
+  *program = new inst[insn_vec.size()];
+  for (int i = 0; i < static_cast<int>(insn_vec.size()); i++) {
+    (*program)[i] = insn_vec[i];
+  }
+  fclose(fp);
+  inst::max_prog_len = insn_vec.size();
+  cout << "inst:max_prog_len set as " << insn_vec.size() << endl;
+}
+
+void init_raw_program_from_file(inst** program, const char* insn_file,
+                                const char* map_file, const char* desc_file) {
+  read_raw_insns(program, insn_file);
+  read_maps(map_file);
+  read_desc(desc_file);
+  setup_program(program);
+}
+
+void init_raw_program_pair_from_files(inst** old_program, inst** new_program,
+                                      const char* old_insn_file,
+                                      const char* new_insn_file,
+                                      const char* map_file,
+                                      const char* desc_file,
+                                      int* old_len, int* new_len) {
+  read_raw_insns(old_program, old_insn_file);
+  *old_len = inst::max_prog_len;
+  read_raw_insns(new_program, new_insn_file);
+  *new_len = inst::max_prog_len;
+  read_maps(map_file);
+  read_desc(desc_file);
+  setup_program_pair(*old_program, *old_len, *new_program, *new_len);
+  inst::max_prog_len = *old_len;
+}

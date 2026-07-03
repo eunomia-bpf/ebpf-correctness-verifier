@@ -1,29 +1,23 @@
 # eBPF Correctness Verifier
 
-`ebpf-tv` is a thin userspace translation-validation frontend for eBPF program
-transformations proposed by untrusted optimizers or agents.
+`ebpf-tv` is a userspace equivalence checker for eBPF program transformations.
+It compares an old object and a transformed object and reports whether the two
+programs are equivalent within the modeled eBPF semantics.
 
-The core premise is:
+The core gate is:
 
 ```text
-untrusted agent / optimizer / migration tool
+old object + transformed object
         |
         v
-candidate eBPF source or bytecode
+equivalence model
         |
         v
-kernel verifier safety gate
-        |
-        v
-bytecode-level equivalence or refinement checker
-        |
-        v
-benchmark and regression gate
+PASS / FAIL / UNKNOWN
 ```
 
-The Linux kernel verifier is necessary but not sufficient. It can reject unsafe
-programs, but it does not prove that a transformed program preserves the
-observable behavior of the original program.
+`ebpf-tv` does not prove program safety. Load-time safety, verifier acceptance,
+and deployment policy checks are expected to run outside this repository.
 
 ## Quick Start
 
@@ -36,144 +30,129 @@ python3 -m pip install -e .
 ebpf-tv --help
 ```
 
-Inspect the currently supported dependency policy, backend slice, and known
-gaps:
-
-```bash
-ebpf-tv capabilities
-```
-
-Run the full local test suite:
+Run the default local test suite:
 
 ```bash
 make test
 ```
 
-Run only the Python CLI tests:
+Inspect the supported dependency and backend slice:
 
 ```bash
-make test-python
+ebpf-tv capabilities
 ```
 
-Build and run the vendored K2 eBPF semantics smoke test against the system Z3:
+Check two object files with the conservative identity mode:
 
 ```bash
-make test-k2-smoke
+ebpf-tv check old.bpf.o new.bpf.o --section xdp
 ```
 
-Build and run the same K2 smoke test against the pinned upstream Z3 release
-used by CI:
-
-```bash
-make test-k2-z3-release
-```
-
-Run the CI-covered K2 XDP CLI example:
-
-```bash
-make test-example-k2-xdp
-```
-
-Run the K2-derived raw-instruction equivalence backend directly:
-
-```bash
-build/k2_ebpf_equiv --version
-
-build/k2_ebpf_equiv \
-  --old old.ins \
-  --new new.ins \
-  --map program.maps \
-  --desc program.desc \
-  --k2-root third_party/k2-superopt
-```
-
-Or run both K2 smoke checks through the Python frontend:
-
-```bash
-ebpf-tv selftest \
-  --k2-inst-codegen-test build/k2_ebpf_inst_codegen_test \
-  --k2-equiv build/k2_ebpf_equiv \
-  --k2-root third_party/k2-superopt
-```
-
-Run the CLI with an already-built PREVAIL binary:
+Enable the SMT/Z3 equivalence model for non-identical bytecode:
 
 ```bash
 ebpf-tv check old.bpf.o new.bpf.o \
   --section xdp \
-  --prevail-bin /path/to/prevail
+  --equiv-backend smt \
+  --smt-equiv build/smt_ebpf_equiv
 ```
 
-Run the full v0 gate with PREVAIL and the K2 backend:
+`builtin` and `experimental-smt` are accepted aliases for the same SMT backend.
+The default `identity` backend only accepts byte-identical objects and returns
+`UNKNOWN` for non-identical objects.
+
+Optional project-specific checks can be added after equivalence succeeds:
 
 ```bash
 ebpf-tv check old.bpf.o new.bpf.o \
   --section xdp \
-  --prevail-bin /path/to/prevail \
-  --equiv-backend k2 \
-  --k2-equiv build/k2_ebpf_equiv \
-  --k2-root third_party/k2-superopt
+  --equiv-backend smt \
+  --smt-equiv build/smt_ebpf_equiv \
+  --rule-command 'my-rule --old {old} --new {new} --section {section}'
 ```
 
-Run the optional real PREVAIL smoke against a pinned upstream checkout:
+Rule commands use exit code `0` for `PASS`, `1` for `FAIL`, and `2` for
+`UNKNOWN`.
 
-```bash
-make test-prevail-smoke
-```
+## Result Model
 
-This clones `vbpf/prevail` outside the tracked source tree, applies a small
-`PREVAIL_VERSION_STRING` CLI compatibility patch needed by current compilers,
-builds `prevail` and `run_yaml`, runs YAML and object smoke tests, then runs
-`ebpf-tv check` on PREVAIL's minimal object fixture with the real PREVAIL
-binary. It is kept out of the default `make test` gate because it depends on
-network access and upstream build behavior.
-
-For source-tree development without installing the package, use
-`PYTHONPATH=src python3 -m ebpf_tv ...`.
-
-The CLI returns JSON by default:
+`ebpf-tv` returns JSON by default:
 
 ```json
 {
   "result": "UNKNOWN",
   "stages": [
     {
-      "name": "prevail_old",
-      "result": "PASS",
-      "reason": "prevail_pass"
-    },
-    {
-      "name": "prevail_new",
-      "result": "PASS",
-      "reason": "prevail_pass"
-    },
-    {
       "name": "equivalence",
-      "result": "UNKNOWN",
-      "reason": "non_identical_requires_equivalence_backend"
+      "reason": "non_identical_requires_equivalence_backend",
+      "result": "UNKNOWN"
     }
   ]
 }
 ```
 
-## Diagnostics
+The result values are:
 
-Use `ebpf-tv doctor` to check local dependency wiring without running a
-transformation proof:
+- `PASS`: equivalence passed and every configured rule command passed.
+- `FAIL`: a stage found malformed input, incompatible metadata, or a semantic
+  counterexample.
+- `UNKNOWN`: the requested proof is outside the supported model, timed out, or
+  lacks required metadata.
 
-```bash
-ebpf-tv doctor \
-  --prevail-bin /path/to/prevail \
-  --k2-equiv build/k2_ebpf_equiv \
-  --k2-root third_party/k2-superopt
+`UNKNOWN` is a rejection for automated merge or deploy. It is still useful
+feedback for agents because it distinguishes unsupported modeling from a
+concrete counterexample.
+
+The pass rule is:
+
+```text
+PASS =
+  equivalence(old, new) PASS
+  AND all configured rule commands PASS
 ```
 
-The command reports PREVAIL, K2, Z3, K2 root, and objcopy readiness using the
-same `PASS`/`UNKNOWN`/`FAIL` result model as `check`.
+## Diagnostics
+
+Use `doctor` to check local tool wiring without running a proof:
+
+```bash
+ebpf-tv doctor --smt-equiv build/smt_ebpf_equiv
+```
+
+Build and test the SMT backend:
+
+```bash
+make test-smt-smoke
+make test-corpus
+make test-example-smt-xdp
+```
+
+Run Python coverage, including CLI subprocess tests:
+
+```bash
+python3 -m pip install -e '.[test]'
+make test-python-coverage
+```
+
+## Backend Contract
+
+Backend integrations must preserve the same conservative contract:
+
+- missing optional tools or unsupported metadata return `UNKNOWN`, not `PASS`;
+- malformed input returns `FAIL` or `UNKNOWN` with a stage-specific reason;
+- equivalence tools use exit code `0` for `PASS`, `1` for `FAIL`, and `2` for
+  `UNKNOWN`;
+- backends must report enough structured stage data for an agent or CI system to
+  distinguish equivalence failures from unsupported cases.
+
+See [Backend contract](docs/backend-contract.md) for the stable interface and
+[Backend developer notes](docs/backend-dev.md) for implementation provenance and
+maintenance details. See [Support matrix](docs/support-matrix.md) for the
+currently modeled helper and map surface.
 
 ## System Dependencies
 
-On Ubuntu 24.04, the default CI gate installs:
+On Ubuntu 24.04, the default test path uses:
 
 ```bash
 sudo apt-get install -y --no-install-recommends \
@@ -189,100 +168,29 @@ sudo apt-get install -y --no-install-recommends \
   python3-wheel
 ```
 
-`make test-k2-z3-release` also needs `curl` and `unzip` to download and verify
-the pinned upstream Z3 release. PREVAIL is optional for the default gate; use
-`make test-prevail-smoke` when you need the real PREVAIL integration smoke.
-
-## Current Design
-
-The implementation is deliberately not a from-scratch symbolic executor. The
-maintainable path is to keep the project as a small frontend over existing
-analyzers and a vendored K2-derived equivalence core:
-
-- PREVAIL is the safety, CFG, abstract-interpretation, and invariant backend.
-- Vendored K2/superopt is the eBPF equivalence-semantics source.
-- `ebpf-tv` owns the CLI, tri-state result schema, backend contracts, tests, and
-  modern build overlay.
-
-K2 is vendored under `third_party/k2-superopt` with its original MIT license and
-provenance notes. The root CMake build compiles a K2 eBPF instruction/codegen
-smoke test and a K2-derived raw-instruction equivalence backend against the
-system Z3 library, avoiding K2's old requirement for a sibling
-`../z3/build/config.mk` checkout.
-
-Z3 and PREVAIL are intentionally not default submodules. Z3 is consumed as a
-system solver library (`libz3-dev` in CI), while PREVAIL is consumed as an
-external CLI through `--prevail-bin` with an optional pinned smoke workflow.
-`ebpf-tv doctor` reports whether the configured local binaries and K2 root are
-usable, and includes the K2 wrapper's Z3 version report when available.
-See [Dependency policy](docs/dependency-policy.md) for the maintainer contract.
-
-The v0 rule is:
-
-```text
-PASS =
-  PREVAIL(old) PASS
-  AND PREVAIL(new) PASS
-  AND equivalence(old, new) PASS
-```
-
-The default equivalence backend is intentionally conservative: byte-identical
-objects pass, non-identical objects return `UNKNOWN` unless an external
-equivalence backend is configured. The vendored K2 backend can be selected with
-`--equiv-backend k2`; `ebpf-tv` extracts the requested ELF section with
-`llvm-objcopy`/`objcopy`, then calls the K2 raw-instruction checker with
-auto-extracted legacy `maps` metadata, section-inferred `.desc` metadata, or
-user-supplied `.maps` and `.desc` metadata. The current section inference is
-deliberately small: XDP sections default to K2 packet input with a bounded
-64-byte packet size, and unknown sections default to constant input. When users
-provide separate `--k2-old-desc` and `--k2-new-desc` metadata files, `ebpf-tv`
-checks that the explicit program descriptions match before invoking K2. When
-`--old-section` and `--new-section` differ, `ebpf-tv` also checks compatible
-program types for known section prefixes such as XDP and tracepoints before
-extracting bytecode. If automatic map extraction finds no legacy `maps` section
-but detects `.BTF`, the K2 backend returns `UNKNOWN` instead of assuming an
-empty map environment.
-
-## Documents
-
-- [K2 XDP example](examples/k2-xdp/README.md)
-- [Dependency policy](docs/dependency-policy.md)
-- [Research survey](docs/research-survey.md)
-- [Reuse matrix](docs/reuse-matrix.md)
-- [Heimdall notes](docs/heimdall-notes.md)
-- [MVP architecture](docs/mvp-architecture.md)
-- [Backend contract](docs/backend-contract.md)
-- [Test plan](docs/test-plan.md)
-- [Reproduction notes](docs/reproduction-notes.md)
-- [Contributing](CONTRIBUTING.md)
-
-## CI
-
-GitHub Actions runs `make test` on Ubuntu 24.04 with system `libz3-dev`,
-`clang`, `llvm`, and CMake, plus an independent `make test-k2-z3-release` job
-against the pinned upstream Z3 release. The CI suite covers the Python
-frontend, K2 instruction semantics, the K2 raw equivalence wrapper, and the
-`ebpf-tv check --equiv-backend k2` ELF-section integration smoke test. The
-integration fixture checks byte-identical objects, non-identical equivalent rewrites
-(`r0 = 1` versus `r0 = 0; r0 += 1`, and direct register return versus
-stack store/load), and a return-value counterexample. The raw K2 backend smoke
-also covers explicit map metadata and packet-input metadata with supported
-PASS/FAIL cases, and the ELF-section integration test covers those explicit
-metadata paths plus automatic legacy `maps` extraction and XDP packet-desc
-inference through `ebpf-tv check`, and verifies that a clang-produced `.BTF`
-object returns `UNKNOWN` before K2 when no legacy map metadata is available. CI
-also runs the K2 XDP example script so the public example path stays in sync
-with the tested CLI behavior.
-
-The optional `PREVAIL Smoke` workflow can be run manually from GitHub Actions to
-verify the pinned real PREVAIL build and object/YAML fixtures.
+`make test-smt-z3-release` also needs `curl` and `unzip` to download and verify
+the pinned upstream Z3 release used by CI.
 
 ## Status
 
-This repository now contains a first runnable `ebpf-tv` CLI, a PREVAIL backend
-adapter, a conservative equivalence backend contract, vendored K2 source, and a
-modern-Z3 K2 equivalence backend with unit tests and an ELF-section integration
-smoke test. It is not yet a complete CO-RE/BTF-aware object equivalence checker;
-automatic map extraction currently supports only legacy `SEC("maps")`
-`bpf_map_def` records, BTF-only map metadata is detected as unsupported, and
-automatic `.desc` generation only handles a small section-prefix slice.
+The repository contains a runnable `ebpf-tv` CLI, a conservative equivalence
+contract, a first-party eBPF SMT backend, and unit/ELF-section integration
+tests. It also includes a compiled real-application corpus covering packet
+reads, legacy and BTF map update/lookup/delete paths, legacy and BTF LRU hash
+map update/lookup, legacy and BTF array map update/lookup, per-CPU map
+current-CPU-view update/lookup, `map_lookup_percpu_elem` CPU-0 lookups,
+symbolic random helpers, symbolic time-like scalar helpers including modern
+ktime helpers, current-task pointer reads including `get_current_task_btf`,
+`get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_func_ip`, and
+`get_attach_cookie` original-context lookups,
+`get_current_ancestor_cgroup_id` level-0 lookups, `get_current_comm`, bounded
+`probe_read` copies over modeled memory, and other read-only scalar helpers, plus
+unsupported-helper and unsupported-map `UNKNOWN` behavior. It is not yet a
+complete CO-RE-aware object equivalence checker or a complete model of every
+eBPF helper.
+
+## Acknowledgements
+
+The built-in SMT backend is based on code and tests extracted from the K2 eBPF
+superoptimizer project (`smartnic/superopt`) and retains its MIT license notice
+under `lib/ebpf_smt/LICENSE.origin`.

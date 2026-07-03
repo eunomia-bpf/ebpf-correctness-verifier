@@ -1,9 +1,8 @@
 # Contributing
 
-`ebpf-tv` is intentionally a small translation-validation frontend. Changes
-should preserve that shape: reuse PREVAIL, K2, Z3, LLVM tools, or another
-maintained backend where possible, and keep project-owned code focused on
-orchestration, contracts, diagnostics, tests, and documentation.
+`ebpf-tv` is intentionally a small equivalence checker. Changes should preserve
+that shape: keep project-owned code focused on the CLI contract, diagnostics,
+tests, documentation, and the maintained SMT/Z3 backend.
 
 ## Development Setup
 
@@ -31,31 +30,42 @@ sudo apt-get install -y --no-install-recommends \
   python3-wheel
 ```
 
-Build the K2-derived backend against the system Z3:
+Build and smoke-test the first-party SMT backend against the system Z3:
 
 ```bash
-make test-k2-smoke
+make test-smt-smoke
+```
+
+Run the compiled C eBPF corpus:
+
+```bash
+make test-corpus
+```
+
+Run Python CLI coverage:
+
+```bash
+python3 -m pip install -e '.[test]'
+make test-python-coverage
 ```
 
 Inspect local dependency wiring:
 
 ```bash
-ebpf-tv doctor \
-  --prevail-bin /path/to/prevail \
-  --k2-equiv build/k2_ebpf_equiv \
-  --k2-root third_party/k2-superopt
+ebpf-tv doctor --smt-equiv build/smt_ebpf_equiv
 ```
 
 ## Design Rules
 
-- Do not implement a new symbolic executor, abstract interpreter, verifier, or
-  solver in this repository.
-- Keep PREVAIL external by default. Use `--prevail-bin` and the optional
-  `make test-prevail-smoke` gate for real PREVAIL coverage.
+- This repository proves equivalence within the modeled eBPF semantics; it does
+  not prove safety.
+- Do not implement a second symbolic executor, abstract interpreter, verifier,
+  or solver in this repository.
+- Keep safety verification outside this repository's pass rule.
 - Keep Z3 external by default. Use system `libz3-dev` plus
-  `make test-k2-z3-release` for the pinned upstream release check.
-- Vendor K2 only because this repository maintains a modern build wrapper and a
-  stable `k2_ebpf_equiv` command around it.
+  `make test-smt-z3-release` for the pinned upstream release check.
+- Keep the SMT backend first-party under `lib/ebpf_smt`; do not add default
+  vendored copies or submodules for backend research artifacts.
 - Unsupported metadata, helpers, program types, or backend errors must return
   `UNKNOWN`, not `PASS`.
 - Add CLI-visible behavior through the existing tri-state `StageResult` /
@@ -69,19 +79,17 @@ Run the default gate before sending changes:
 make test
 ```
 
-Run the upstream Z3 release gate when touching K2, CMake, solver linkage, K2
+Run the upstream Z3 release gate when touching CMake, solver linkage, SMT
 metadata, or equivalence-wrapper behavior:
 
 ```bash
-make test-k2-z3-release
+make test-smt-z3-release
 ```
 
-Run the optional PREVAIL smoke when touching PREVAIL parsing, `check`
-orchestration, result formatting, or the dependency scripts:
-
-```bash
-make test-prevail-smoke
-```
+Run `make test-corpus` when touching helper semantics, map metadata extraction,
+ELF section extraction, packet-input modeling, or real application fixtures.
+Run `make test-python-coverage` when changing CLI orchestration or result
+formatting.
 
 For user-visible behavior, update the relevant docs:
 
@@ -89,6 +97,7 @@ For user-visible behavior, update the relevant docs:
 - `docs/backend-contract.md` for backend semantics and result meanings.
 - `docs/test-plan.md` for coverage claims.
 - `docs/dependency-policy.md` for dependency ownership or pinning changes.
+- `docs/support-matrix.md` for helper, map, and input-model support changes.
 
 ## Adding Backend Coverage
 

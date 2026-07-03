@@ -1,0 +1,517 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from ebpf_fixtures import (
+    BPF_MAP_TYPE_ARRAY,
+    BPF_MAP_TYPE_HASH,
+    BPF_MAP_TYPE_LRU_HASH,
+    BPF_MAP_TYPE_LRU_PERCPU_HASH,
+    BPF_MAP_TYPE_PERCPU_ARRAY,
+    BPF_MAP_TYPE_PERCPU_HASH,
+    BPF_MAP_TYPE_QUEUE,
+    BPF_FUNC_PROBE_READ,
+    BPF_FUNC_PROBE_READ_KERNEL,
+    BPF_FUNC_PROBE_READ_USER,
+    current_cgroup_id_mask,
+    current_comm_first_byte_mask,
+    current_pid_tgid_mask,
+    current_task_btf_mask,
+    current_task_mask,
+    current_uid_gid_mask,
+    attach_cookie_mask,
+    func_ip_mask,
+    current_ancestor_cgroup_id_mask,
+    ktime_boot_mask,
+    ktime_coarse_mask,
+    map_lookup_only,
+    map_lookup_presence_u32_key,
+    map_update_delete_then_lookup,
+    map_update_then_lookup,
+    map_update_then_lookup_percpu,
+    map_update_then_stack_read,
+    netns_cookie_mask,
+    numa_node_id_mask,
+    socket_cookie_mask,
+    socket_uid_mask,
+    packet_byte,
+    probe_read_stack_u32,
+    prandom_mask,
+    jiffies64_mask,
+    return_constant,
+    return_input_direct,
+    return_input_via_stack,
+    ktime_mask,
+    ktime_tai_mask,
+    smp_processor_id_mask,
+    trace_printk,
+)
+
+
+def run_case(
+    tool: Path,
+    old_path: Path,
+    new_path: Path,
+    map_path: Path,
+    desc_path: Path,
+) -> tuple[int, dict[str, object], str]:
+    completed = subprocess.run(
+        [
+            str(tool),
+            "--old",
+            str(old_path),
+            "--new",
+            str(new_path),
+            "--map",
+            str(map_path),
+            "--desc",
+            str(desc_path),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise AssertionError(
+            f"tool did not emit JSON on stdout\nstdout={completed.stdout}\nstderr={completed.stderr}"
+        ) from exc
+    return completed.returncode, payload, completed.stderr
+
+
+def run_version(tool: Path) -> dict[str, object]:
+    completed = subprocess.run(
+        [str(tool), "--version"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, (completed.stdout, completed.stderr)
+    try:
+        return json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise AssertionError(
+            f"tool did not emit version JSON\nstdout={completed.stdout}\nstderr={completed.stderr}"
+        ) from exc
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        raise SystemExit("usage: smt_equiv_smoke.py SMT_EQUIV")
+
+    tool = Path(argv[1]).resolve()
+
+    version = run_version(tool)
+    assert version["backend"] == "smt", version
+    assert version["wrapper"] == "smt_ebpf_equiv", version
+    assert version["source"]["origin_commit"] == "f50ee1f", version
+    assert version["z3"]["mode"] == "in-process-system-library", version
+    assert version["z3"]["major"] >= 4, version
+    assert version["z3server"] is False, version
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        ret0 = tmp_path / "ret0.ins"
+        ret0_copy = tmp_path / "ret0-copy.ins"
+        ret1 = tmp_path / "ret1.ins"
+        ret2 = tmp_path / "ret2.ins"
+        ret17 = tmp_path / "ret17.ins"
+        direct = tmp_path / "direct.ins"
+        stack = tmp_path / "stack.ins"
+        maps = tmp_path / "empty.maps"
+        desc = tmp_path / "constant.desc"
+        map_update_lookup = tmp_path / "map-update-lookup.ins"
+        map_update_lookup_percpu = tmp_path / "map-update-lookup-percpu.ins"
+        map_update_lookup_percpu_cpu1 = tmp_path / "map-update-lookup-percpu-cpu1.ins"
+        map_update_stack = tmp_path / "map-update-stack.ins"
+        map_delete_old = tmp_path / "map-delete-old.ins"
+        map_delete_new = tmp_path / "map-delete-new.ins"
+        map_lookup = tmp_path / "map-lookup.ins"
+        map_meta = tmp_path / "map.maps"
+        percpu_hash_map_meta = tmp_path / "percpu-hash-map.maps"
+        lru_hash_map_meta = tmp_path / "lru-hash-map.maps"
+        lru_percpu_hash_map_meta = tmp_path / "lru-percpu-hash-map.maps"
+        array_lookup_hit = tmp_path / "array-lookup-hit.ins"
+        array_lookup_oob = tmp_path / "array-lookup-oob.ins"
+        array_map_meta = tmp_path / "array-map.maps"
+        percpu_array_map_meta = tmp_path / "percpu-array-map.maps"
+        unsupported_map_meta = tmp_path / "unsupported-map.maps"
+        prandom_a = tmp_path / "prandom-a.ins"
+        prandom_b = tmp_path / "prandom-b.ins"
+        ktime_a = tmp_path / "ktime-a.ins"
+        ktime_b = tmp_path / "ktime-b.ins"
+        jiffies_a = tmp_path / "jiffies-a.ins"
+        jiffies_b = tmp_path / "jiffies-b.ins"
+        ktime_boot_a = tmp_path / "ktime-boot-a.ins"
+        ktime_boot_b = tmp_path / "ktime-boot-b.ins"
+        ktime_coarse_a = tmp_path / "ktime-coarse-a.ins"
+        ktime_coarse_b = tmp_path / "ktime-coarse-b.ins"
+        ktime_tai_a = tmp_path / "ktime-tai-a.ins"
+        ktime_tai_b = tmp_path / "ktime-tai-b.ins"
+        smp_a = tmp_path / "smp-a.ins"
+        smp_b = tmp_path / "smp-b.ins"
+        pid_tgid_a = tmp_path / "pid-tgid-a.ins"
+        pid_tgid_b = tmp_path / "pid-tgid-b.ins"
+        uid_gid_a = tmp_path / "uid-gid-a.ins"
+        uid_gid_b = tmp_path / "uid-gid-b.ins"
+        task_a = tmp_path / "task-a.ins"
+        task_b = tmp_path / "task-b.ins"
+        task_btf_a = tmp_path / "task-btf-a.ins"
+        task_btf_b = tmp_path / "task-btf-b.ins"
+        comm_a = tmp_path / "comm-a.ins"
+        comm_b = tmp_path / "comm-b.ins"
+        comm_bad_size = tmp_path / "comm-bad-size.ins"
+        probe_read_variants = [
+            (
+                tmp_path / "probe-read-legacy-copy.ins",
+                tmp_path / "probe-read-legacy-bad-size.ins",
+                BPF_FUNC_PROBE_READ,
+            ),
+            (
+                tmp_path / "probe-read-user-copy.ins",
+                tmp_path / "probe-read-user-bad-size.ins",
+                BPF_FUNC_PROBE_READ_USER,
+            ),
+            (
+                tmp_path / "probe-read-kernel-copy.ins",
+                tmp_path / "probe-read-kernel-bad-size.ins",
+                BPF_FUNC_PROBE_READ_KERNEL,
+            ),
+        ]
+        numa_a = tmp_path / "numa-a.ins"
+        numa_b = tmp_path / "numa-b.ins"
+        cgroup_a = tmp_path / "cgroup-a.ins"
+        cgroup_b = tmp_path / "cgroup-b.ins"
+        netns_a = tmp_path / "netns-a.ins"
+        netns_b = tmp_path / "netns-b.ins"
+        netns_bad_ctx = tmp_path / "netns-bad-ctx.ins"
+        socket_cookie_a = tmp_path / "socket-cookie-a.ins"
+        socket_cookie_b = tmp_path / "socket-cookie-b.ins"
+        socket_uid_a = tmp_path / "socket-uid-a.ins"
+        socket_uid_b = tmp_path / "socket-uid-b.ins"
+        socket_uid_bad_ctx = tmp_path / "socket-uid-bad-ctx.ins"
+        func_ip_a = tmp_path / "func-ip-a.ins"
+        func_ip_b = tmp_path / "func-ip-b.ins"
+        attach_cookie_a = tmp_path / "attach-cookie-a.ins"
+        attach_cookie_b = tmp_path / "attach-cookie-b.ins"
+        attach_cookie_bad_ctx = tmp_path / "attach-cookie-bad-ctx.ins"
+        ancestor_cgroup_a = tmp_path / "ancestor-cgroup-a.ins"
+        ancestor_cgroup_b = tmp_path / "ancestor-cgroup-b.ins"
+        ancestor_cgroup_level1 = tmp_path / "ancestor-cgroup-level1.ins"
+        unsupported_helper = tmp_path / "unsupported-helper.ins"
+        pkt0 = tmp_path / "pkt0.ins"
+        pkt0_copy = tmp_path / "pkt0-copy.ins"
+        pkt1 = tmp_path / "pkt1.ins"
+        pkt_desc = tmp_path / "packet.desc"
+
+        ret0.write_bytes(return_constant(0))
+        ret0_copy.write_bytes(return_constant(0))
+        ret1.write_bytes(return_constant(1))
+        ret2.write_bytes(return_constant(2))
+        ret17.write_bytes(return_constant(0x11))
+        direct.write_bytes(return_input_direct())
+        stack.write_bytes(return_input_via_stack())
+        maps.write_text("")
+        desc.write_text("{ pgm_input_type = 0, }\n{ max_pkt_sz = 0, }\n")
+        map_update_lookup.write_bytes(map_update_then_lookup())
+        map_update_lookup_percpu.write_bytes(map_update_then_lookup_percpu())
+        map_update_lookup_percpu_cpu1.write_bytes(map_update_then_lookup_percpu(cpu=1))
+        map_update_stack.write_bytes(map_update_then_stack_read())
+        map_delete_old.write_bytes(map_update_delete_then_lookup(0x11))
+        map_delete_new.write_bytes(map_update_delete_then_lookup(0x11))
+        map_lookup.write_bytes(map_lookup_only())
+        array_lookup_hit.write_bytes(map_lookup_presence_u32_key(3))
+        array_lookup_oob.write_bytes(map_lookup_presence_u32_key(4))
+        map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_HASH}, key_size = 1, value_size = 1, "
+            "max_entries = 32, fd = 0 }\n"
+        )
+        percpu_hash_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_PERCPU_HASH}, key_size = 1, "
+            "value_size = 1, max_entries = 32, fd = 0 }\n"
+        )
+        lru_hash_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_LRU_HASH}, key_size = 1, value_size = 1, "
+            "max_entries = 32, fd = 0 }\n"
+        )
+        lru_percpu_hash_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_LRU_PERCPU_HASH}, key_size = 1, "
+            "value_size = 1, max_entries = 32, fd = 0 }\n"
+        )
+        array_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_ARRAY}, key_size = 4, value_size = 1, "
+            "max_entries = 4, fd = 0 }\n"
+        )
+        percpu_array_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_PERCPU_ARRAY}, key_size = 4, "
+            "value_size = 1, max_entries = 4, fd = 0 }\n"
+        )
+        unsupported_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_QUEUE}, key_size = 1, value_size = 1, "
+            "max_entries = 32, fd = 0 }\n"
+        )
+        pkt0.write_bytes(packet_byte(0))
+        pkt0_copy.write_bytes(packet_byte(0))
+        pkt1.write_bytes(packet_byte(1))
+        prandom_a.write_bytes(prandom_mask(7))
+        prandom_b.write_bytes(prandom_mask(7))
+        ktime_a.write_bytes(ktime_mask(7))
+        ktime_b.write_bytes(ktime_mask(7))
+        jiffies_a.write_bytes(jiffies64_mask(3))
+        jiffies_b.write_bytes(jiffies64_mask(3))
+        ktime_boot_a.write_bytes(ktime_boot_mask(7))
+        ktime_boot_b.write_bytes(ktime_boot_mask(7))
+        ktime_coarse_a.write_bytes(ktime_coarse_mask(7))
+        ktime_coarse_b.write_bytes(ktime_coarse_mask(7))
+        ktime_tai_a.write_bytes(ktime_tai_mask(7))
+        ktime_tai_b.write_bytes(ktime_tai_mask(7))
+        smp_a.write_bytes(smp_processor_id_mask(15))
+        smp_b.write_bytes(smp_processor_id_mask(15))
+        pid_tgid_a.write_bytes(current_pid_tgid_mask(255))
+        pid_tgid_b.write_bytes(current_pid_tgid_mask(255))
+        uid_gid_a.write_bytes(current_uid_gid_mask(255))
+        uid_gid_b.write_bytes(current_uid_gid_mask(255))
+        task_a.write_bytes(current_task_mask(255))
+        task_b.write_bytes(current_task_mask(255))
+        task_btf_a.write_bytes(current_task_btf_mask(255))
+        task_btf_b.write_bytes(current_task_btf_mask(255))
+        comm_a.write_bytes(current_comm_first_byte_mask(7))
+        comm_b.write_bytes(current_comm_first_byte_mask(7))
+        comm_bad_size.write_bytes(current_comm_first_byte_mask(7, size=8))
+        for copy_path, bad_size_path, helper_id in probe_read_variants:
+            copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
+            bad_size_path.write_bytes(
+                probe_read_stack_u32(0x11, helper_id=helper_id, size=32)
+            )
+        numa_a.write_bytes(numa_node_id_mask(15))
+        numa_b.write_bytes(numa_node_id_mask(15))
+        cgroup_a.write_bytes(current_cgroup_id_mask(255))
+        cgroup_b.write_bytes(current_cgroup_id_mask(255))
+        netns_a.write_bytes(netns_cookie_mask(255))
+        netns_b.write_bytes(netns_cookie_mask(255))
+        netns_bad_ctx.write_bytes(netns_cookie_mask(255, original_ctx=False))
+        socket_cookie_a.write_bytes(socket_cookie_mask(255))
+        socket_cookie_b.write_bytes(socket_cookie_mask(255))
+        socket_uid_a.write_bytes(socket_uid_mask(255))
+        socket_uid_b.write_bytes(socket_uid_mask(255))
+        socket_uid_bad_ctx.write_bytes(socket_uid_mask(255, original_ctx=False))
+        func_ip_a.write_bytes(func_ip_mask(255))
+        func_ip_b.write_bytes(func_ip_mask(255))
+        attach_cookie_a.write_bytes(attach_cookie_mask(255))
+        attach_cookie_b.write_bytes(attach_cookie_mask(255))
+        attach_cookie_bad_ctx.write_bytes(attach_cookie_mask(255, original_ctx=False))
+        ancestor_cgroup_a.write_bytes(current_ancestor_cgroup_id_mask(255))
+        ancestor_cgroup_b.write_bytes(current_ancestor_cgroup_id_mask(255))
+        ancestor_cgroup_level1.write_bytes(
+            current_ancestor_cgroup_id_mask(255, level=1)
+        )
+        unsupported_helper.write_bytes(trace_printk())
+        pkt_desc.write_text("{ pgm_input_type = 1, }\n{ max_pkt_sz = 16, }\n")
+
+        code, payload, stderr = run_case(tool, ret0, ret0_copy, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, direct, stack, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, ret0, ret1, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, ret0, ret0_copy, unsupported_map_meta, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported map type" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_lookup, map_update_stack, map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_lookup, map_lookup, map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, map_delete_old, map_delete_new, map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_lookup, map_update_stack, lru_hash_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        for per_cpu_map_meta in [
+            percpu_hash_map_meta,
+            lru_percpu_hash_map_meta,
+        ]:
+            code, payload, stderr = run_case(
+                tool, map_update_lookup, map_update_stack, per_cpu_map_meta, desc
+            )
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+            code, payload, stderr = run_case(
+                tool, map_update_lookup_percpu, map_update_stack, per_cpu_map_meta, desc
+            )
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_lookup_percpu_cpu1, map_update_stack, percpu_hash_map_meta, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_map_lookup_percpu_elem cpu" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_lookup_percpu, map_update_stack, map_meta, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_map_lookup_percpu_elem map" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, array_lookup_hit, ret2, array_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, array_lookup_hit, ret2, percpu_array_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, array_lookup_oob, ret1, array_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, prandom_a, prandom_b, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, ktime_a, ktime_b, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, jiffies_a, jiffies_b, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        for old_path, new_path in [
+            (smp_a, smp_b),
+            (pid_tgid_a, pid_tgid_b),
+            (uid_gid_a, uid_gid_b),
+            (task_a, task_b),
+            (task_btf_a, task_btf_b),
+            (comm_a, comm_b),
+            (numa_a, numa_b),
+            (cgroup_a, cgroup_b),
+            (netns_a, netns_b),
+            (socket_cookie_a, socket_cookie_b),
+            (socket_uid_a, socket_uid_b),
+            (func_ip_a, func_ip_b),
+            (attach_cookie_a, attach_cookie_b),
+            (ancestor_cgroup_a, ancestor_cgroup_b),
+            (ktime_boot_a, ktime_boot_b),
+            (ktime_coarse_a, ktime_coarse_b),
+            (ktime_tai_a, ktime_tai_b),
+        ]:
+            code, payload, stderr = run_case(tool, old_path, new_path, maps, desc)
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, ret0, ktime_a, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(tool, ret0, ktime_boot_a, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, unsupported_helper, unsupported_helper, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported helper id" in payload["reason"], payload
+
+        code, payload, stderr = run_case(tool, netns_bad_ctx, netns_bad_ctx, maps, desc)
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_netns_cookie ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, socket_uid_bad_ctx, socket_uid_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_socket_uid ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, attach_cookie_bad_ctx, attach_cookie_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_attach_cookie ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, ancestor_cgroup_level1, ancestor_cgroup_level1, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_get_current_ancestor_cgroup_id ancestor_level" in payload["reason"], payload
+
+        code, payload, stderr = run_case(tool, comm_bad_size, comm_bad_size, maps, desc)
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_get_current_comm size" in payload["reason"], payload
+
+        for copy_path, bad_size_path, _helper_id in probe_read_variants:
+            code, payload, stderr = run_case(tool, copy_path, ret1, maps, desc)
+            assert code == 1, (code, payload, stderr)
+            assert payload["result"] == "FAIL", payload
+
+            code, payload, stderr = run_case(tool, copy_path, ret17, maps, desc)
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+            code, payload, stderr = run_case(
+                tool, bad_size_path, bad_size_path, maps, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert "unsupported bpf_probe_read size" in payload["reason"], payload
+
+        code, payload, stderr = run_case(tool, pkt0, pkt0_copy, maps, pkt_desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, pkt0, pkt1, maps, pkt_desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
