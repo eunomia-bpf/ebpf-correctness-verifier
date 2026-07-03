@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 
 from ebpf_fixtures import (
+    BPF_ANY,
+    BPF_EXIST,
     BPF_MAP_TYPE_ARRAY,
     BPF_MAP_TYPE_HASH,
     BPF_MAP_TYPE_LRU_HASH,
@@ -15,6 +17,7 @@ from ebpf_fixtures import (
     BPF_MAP_TYPE_PERCPU_ARRAY,
     BPF_MAP_TYPE_PERCPU_HASH,
     BPF_MAP_TYPE_QUEUE,
+    BPF_NOEXIST,
     BPF_FUNC_PROBE_READ,
     BPF_FUNC_PROBE_READ_KERNEL,
     BPF_FUNC_PROBE_READ_KERNEL_STR,
@@ -44,6 +47,7 @@ from ebpf_fixtures import (
     map_lookup_only,
     map_lookup_presence_u32_key,
     map_update_delete_then_lookup,
+    map_update_flag_then_lookup,
     map_update_then_lookup,
     map_update_then_lookup_percpu,
     map_update_then_stack_read,
@@ -145,6 +149,12 @@ def main(argv: list[str]) -> int:
         map_update_lookup_percpu = tmp_path / "map-update-lookup-percpu.ins"
         map_update_lookup_percpu_cpu1 = tmp_path / "map-update-lookup-percpu-cpu1.ins"
         map_update_stack = tmp_path / "map-update-stack.ins"
+        map_update_any_flag = tmp_path / "map-update-any-flag.ins"
+        map_update_any_first = tmp_path / "map-update-any-first.ins"
+        map_update_noexist_missing = tmp_path / "map-update-noexist-missing.ins"
+        map_update_noexist_existing = tmp_path / "map-update-noexist-existing.ins"
+        map_update_exist_existing = tmp_path / "map-update-exist-existing.ins"
+        map_update_bad_flag = tmp_path / "map-update-bad-flag.ins"
         map_delete_old = tmp_path / "map-delete-old.ins"
         map_delete_new = tmp_path / "map-delete-new.ins"
         map_lookup = tmp_path / "map-lookup.ins"
@@ -299,6 +309,18 @@ def main(argv: list[str]) -> int:
         map_update_lookup_percpu.write_bytes(map_update_then_lookup_percpu())
         map_update_lookup_percpu_cpu1.write_bytes(map_update_then_lookup_percpu(cpu=1))
         map_update_stack.write_bytes(map_update_then_stack_read())
+        map_update_any_flag.write_bytes(map_update_flag_then_lookup(BPF_ANY))
+        map_update_any_first.write_bytes(
+            map_update_flag_then_lookup(BPF_ANY, second_value=0x11)
+        )
+        map_update_noexist_missing.write_bytes(map_update_flag_then_lookup(BPF_NOEXIST))
+        map_update_noexist_existing.write_bytes(
+            map_update_flag_then_lookup(BPF_NOEXIST, preinsert=True)
+        )
+        map_update_exist_existing.write_bytes(
+            map_update_flag_then_lookup(BPF_EXIST, preinsert=True)
+        )
+        map_update_bad_flag.write_bytes(map_update_flag_then_lookup(3))
         map_delete_old.write_bytes(map_update_delete_then_lookup(0x11))
         map_delete_new.write_bytes(map_update_delete_then_lookup(0x11))
         map_lookup.write_bytes(map_lookup_only())
@@ -520,6 +542,37 @@ def main(argv: list[str]) -> int:
             )
             assert code == 0, (code, payload, stderr)
             assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_noexist_missing, map_update_noexist_missing, map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_any_flag, map_update_noexist_missing, map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_noexist_existing, map_update_any_first, map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_exist_existing, map_update_any_flag, map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, map_update_bad_flag, map_update_bad_flag, map_meta, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_map_update_elem flags" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, map_update_lookup_percpu_cpu1, map_update_stack, percpu_hash_map_meta, desc

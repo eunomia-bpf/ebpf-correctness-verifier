@@ -23,8 +23,10 @@ slice. Anything outside this table should return `UNKNOWN`, not `PASS`.
 | other map types | Unknown | Queue, stack, ringbuf, perf-event, prog-array, map-in-map, LPM trie, and storage maps are not modeled as generic key/value maps. |
 
 The current SMT model treats hash maps as generic key/value maps. LRU hash maps
-use the same hash-compatible model; LRU eviction, capacity pressure, and update
-flags remain precision gaps. Per-CPU hash and LRU hash maps use the same
+use the same hash-compatible model; LRU eviction, capacity pressure, and dynamic
+or unsupported update flags remain precision gaps. `map_update_elem` supports
+statically visible `BPF_ANY`, `BPF_NOEXIST`, and `BPF_EXIST` flags for
+hash-compatible maps. Per-CPU hash and LRU hash maps use the same
 hash-compatible model for the current CPU's value copy; cross-CPU copies and
 CPU range constraints remain precision gaps. Array maps use `u32` keys and fixed value slots:
 in-bounds lookup returns the slot address, out-of-bounds lookup returns `NULL`,

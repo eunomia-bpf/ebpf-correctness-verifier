@@ -19,6 +19,9 @@ struct bpf_map_def {
 #define BPF_MAP_TYPE_LRU_HASH 9
 #define BPF_MAP_TYPE_LRU_PERCPU_HASH 10
 #define BPF_MAP_TYPE_QUEUE 22
+#define BPF_ANY 0
+#define BPF_NOEXIST 1
+#define BPF_EXIST 2
 #define XDP_DROP 1
 #define XDP_PASS 2
 #define __uint(name, val) int (*name)[val]

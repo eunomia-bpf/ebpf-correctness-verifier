@@ -20,12 +20,20 @@ using namespace std;
 #define MAP_UPD_RET 0
 #define MAP_DEL_RET_IF_KEY_INEXIST (int64_t)0xfffffffe
 #define MAP_DEL_RET_IF_KEY_EXIST 0
+#define MAP_RET_E2BIG (int64_t)0xfffffff9
 #define MAP_RET_EINVAL (int64_t)0xffffffea
+#define MAP_RET_EEXIST (int64_t)0xffffffef
 
 #define MAP_UPD_RET_EXPR to_expr(MAP_UPD_RET)
 #define MAP_DEL_RET_IF_KEY_INEXIST_EXPR to_expr(MAP_DEL_RET_IF_KEY_INEXIST)
 #define MAP_DEL_RET_IF_KEY_EXIST_EXPR to_expr(MAP_DEL_RET_IF_KEY_EXIST)
+#define MAP_RET_E2BIG_EXPR to_expr(MAP_RET_E2BIG)
 #define MAP_RET_EINVAL_EXPR to_expr(MAP_RET_EINVAL)
+#define MAP_RET_EEXIST_EXPR to_expr(MAP_RET_EEXIST)
+
+#define BPF_ANY 0
+#define BPF_NOEXIST 1
+#define BPF_EXIST 2
 // type of parameters (in, in1, in2, out) and return value is int64_t
 // return (out = op in)
 inline int64_t compute_mov(int64_t in, int64_t out = 0);
@@ -90,6 +98,8 @@ uint64_t compute_ctx_symbolic_u32_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
 uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, prog_state& ps,
                                    simu_real& sr, bool chk_safety = false); // false is for unit tests
+uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, uint64_t flags,
+                                   prog_state& ps, simu_real& sr, bool chk_safety = false); // false is for unit tests
 uint64_t compute_map_delete_helper(int addr_map, uint64_t addr_k, prog_state& ps,
                                    simu_real& sr, bool chk_safety = false); // false is for unit tests
 /* type of parameters (in, in1, in2, out) is z3 64-bit bitvector */
@@ -165,6 +175,10 @@ z3::expr predicate_ctx_symbolic_u32_helper(z3::expr ctx, z3::expr out,
                                            smt_var& sv);
 z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::expr addr_v, z3::expr out,
                                      smt_var& sv, unsigned int block = 0, bool enable_addr_off = true, bool is_win = false);
+z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::expr addr_v,
+                                     z3::expr flags, z3::expr out, smt_var& sv,
+                                     unsigned int block = 0, bool enable_addr_off = true,
+                                     bool is_win = false);
 z3::expr predicate_map_delete_helper(z3::expr addr_map, z3::expr addr_k, z3::expr out, smt_var& sv,
                                      unsigned int block = 0, bool enable_addr_off = true, bool is_win = false);
 // return the FOL formula that set two programs the same inputs (support: same input maps now)

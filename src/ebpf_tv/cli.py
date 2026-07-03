@@ -211,6 +211,7 @@ def build_capabilities() -> dict[str, object]:
                     "ALU rewrite",
                     "stack store/load rewrite",
                     "map update/lookup rewrite",
+                    "map_update_elem BPF_NOEXIST/BPF_EXIST hash-map flag semantics",
                     "map_lookup_percpu_elem CPU-0 rewrite",
                     "map delete rewrite",
                     "array map lookup max_entries boundary",
@@ -253,6 +254,7 @@ def build_capabilities() -> dict[str, object]:
                 "tested_conservative_unknown_cases": [
                     "malformed BTF map metadata",
                     "unsupported map types outside modeled hash, array, LRU hash, and per-CPU variants",
+                    "unsupported map_update_elem flags outside BPF_ANY, BPF_NOEXIST, and BPF_EXIST",
                     "unsupported map_lookup_percpu_elem map types and CPU values outside the modeled subset",
                     "unsupported get_netns_cookie ctx arguments outside the modeled subset",
                     "unsupported get_hash_recalc ctx arguments outside the modeled subset",
@@ -276,7 +278,7 @@ def build_capabilities() -> dict[str, object]:
             },
             "map_update_elem": {
                 "status": "modeled",
-                "notes": "hash update over generic key/value maps; array update writes fixed in-bounds slots and fails out-of-bounds without mutation",
+                "notes": "hash update over generic key/value maps with statically visible BPF_ANY, BPF_NOEXIST, and BPF_EXIST flags; array update writes fixed in-bounds slots for BPF_ANY/BPF_EXIST, rejects BPF_NOEXIST, and fails out-of-bounds without mutation",
             },
             "map_delete_elem": {
                 "status": "modeled",
@@ -461,7 +463,7 @@ def build_capabilities() -> dict[str, object]:
         "known_gaps": [
             "BTF map forms beyond libbpf __uint/__type metadata",
             "map types beyond hash, array, LRU hash, and per-CPU hash/array/LRU hash maps",
-            "hash max_entries capacity, LRU eviction policy, per-CPU cross-CPU copies, map_lookup_percpu_elem CPU values other than 0, and map_update_elem flags",
+            "hash max_entries capacity, LRU eviction policy, per-CPU cross-CPU copies, map_lookup_percpu_elem CPU values other than 0, and dynamic or unsupported map_update_elem flags",
             "CO-RE relocation modeling",
             "automatic loader/BTF program/context metadata extraction beyond section-prefix inference",
             "helper side effects beyond map writes, get_current_comm, bounded probe_read copies, skb_load_bytes packet copies, skb_store_bytes packet writes, and bounded probe_read_str symbolic writes",

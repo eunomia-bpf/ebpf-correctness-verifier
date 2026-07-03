@@ -244,12 +244,15 @@ treated as no-ops or unconstrained success.
 The current map model supports hash maps as generic key/value maps over explicit
 `.maps` metadata, legacy `SEC("maps")` `struct bpf_map_def` extraction, or the
 supported libbpf-style BTF map metadata subset. LRU hash maps use the same
-hash-compatible model; LRU eviction, capacity pressure, and update flags remain
-outside the precise modeled slice. Array maps are modeled as `u32`-key
+hash-compatible model; LRU eviction, capacity pressure, and dynamic or
+unsupported update flags remain outside the precise modeled slice.
+`bpf_map_update_elem` models statically visible `BPF_ANY`, `BPF_NOEXIST`, and
+`BPF_EXIST` flags for hash-compatible maps. Array maps are modeled as `u32`-key
 fixed-slot maps: lookup observes `max_entries` bounds, update writes the fixed
-slot when in bounds and does not mutate out of bounds, and delete fails without
-mutating the map. Exact array update errno values remain outside the precise
-modeled slice. Per-CPU hash, LRU hash, and array maps are modeled as the current
+slot for `BPF_ANY`/`BPF_EXIST`, rejects `BPF_NOEXIST` without mutation, fails
+out of bounds, and delete fails without mutating the map. Exact array update
+errno values remain outside the precise modeled slice. Per-CPU hash, LRU hash,
+and array maps are modeled as the current
 CPU's value copy using the corresponding hash-compatible or array-compatible
 model; cross-CPU value copies and CPU range constraints remain outside the
 precise modeled slice.

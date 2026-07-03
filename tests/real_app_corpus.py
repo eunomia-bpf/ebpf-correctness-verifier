@@ -42,6 +42,12 @@ CASES = [
         expected="PASS",
     ),
     CorpusCase(
+        name="xdp_hash_update_flags_equivalent",
+        old_source="xdp_hash_update_flags_old.c",
+        new_source="xdp_hash_update_flags_new.c",
+        expected="PASS",
+    ),
+    CorpusCase(
         name="xdp_btf_hash_update_lookup_equivalent",
         old_source="xdp_btf_hash_update_old.c",
         new_source="xdp_btf_hash_update_new.c",

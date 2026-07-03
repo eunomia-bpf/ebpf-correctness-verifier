@@ -167,6 +167,7 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t probe_read_str_max_len = 16;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
   static constexpr uint64_t skb_store_bytes_max_len = 16;
+  static constexpr uint64_t map_update_max_supported_flag = 2;
   bool has_const[NUM_REGS] = {};
   uint64_t const_val[NUM_REGS] = {};
   bool has_original_ctx[NUM_REGS] = {};
@@ -211,6 +212,10 @@ void validate_bounded_memory_helpers(inst* program, int length) {
         if (insn._imm == BPF_FUNC_get_current_comm) {
           if (!has_const[2] || const_val[2] == 0 || const_val[2] > task_comm_len) {
             throw string("unsupported bpf_get_current_comm size; expected constant 1..16");
+          }
+        } else if (insn._imm == BPF_FUNC_map_update_elem) {
+          if (!has_const[4] || const_val[4] > map_update_max_supported_flag) {
+            throw string("unsupported bpf_map_update_elem flags; expected constant BPF_ANY, BPF_NOEXIST, or BPF_EXIST");
           }
         } else if (bpf_helper_is_probe_read(insn._imm)) {
           if (!has_const[2] || const_val[2] != probe_read_modeled_len) {

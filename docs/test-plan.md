@@ -127,8 +127,8 @@ The current test suite does not prove support for:
 - BTF map forms beyond libbpf `__uint`/`__type` metadata;
 - map types beyond hash, array, LRU hash, and per-CPU hash/array/LRU hash maps;
 - hash `max_entries` capacity, LRU eviction policy, per-CPU cross-CPU copies,
-  `map_lookup_percpu_elem` CPU values other than 0, and `map_update_elem`
-  flags;
+  `map_lookup_percpu_elem` CPU values other than 0, and dynamic or unsupported
+  `map_update_elem` flags;
 - CO-RE relocation modeling;
 - loader-derived context metadata beyond section-prefix inference;
 - kernel verifier load gate;

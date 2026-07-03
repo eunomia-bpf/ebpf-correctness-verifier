@@ -25,6 +25,10 @@ BPF_MAP_TYPE_LRU_HASH = 9
 BPF_MAP_TYPE_LRU_PERCPU_HASH = 10
 BPF_MAP_TYPE_QUEUE = 22
 
+BPF_ANY = 0
+BPF_NOEXIST = 1
+BPF_EXIST = 2
+
 BPF_FUNC_MAP_LOOKUP_ELEM = 1
 BPF_FUNC_MAP_UPDATE_ELEM = 2
 BPF_FUNC_MAP_DELETE_ELEM = 3
@@ -123,6 +127,54 @@ def map_update_then_lookup() -> bytes:
             raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-2),
             raw_insn(BPF_ALU64_MOV_K, dst=4, imm=0),
             raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_UPDATE_ELEM),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_LOOKUP_ELEM),
+            raw_insn(BPF_JMP_JEQ_K, dst=0, off=1, imm=0),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=0),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def map_update_flag_then_lookup(
+    flag: int,
+    preinsert: bool = False,
+    first_value: int = 0x11,
+    second_value: int = 0x22,
+    key: int = 0x01,
+) -> bytes:
+    prefix: list[bytes] = [
+        raw_insn(BPF_ALU64_MOV_K, dst=1, imm=key),
+        raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-1),
+        raw_insn(BPF_ALU64_MOV_K, dst=1, imm=first_value),
+        raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-2),
+        raw_insn(BPF_ALU64_MOV_K, dst=1, imm=second_value),
+        raw_insn(BPF_STX_MEM_B, dst=10, src=1, off=-3),
+    ]
+    if preinsert:
+        prefix.extend(
+            [
+                load_map_id(dst=1, map_id=0),
+                raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+                raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-1),
+                raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+                raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-2),
+                raw_insn(BPF_ALU64_MOV_K, dst=4, imm=BPF_ANY),
+                raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_UPDATE_ELEM),
+            ]
+        )
+    return b"".join(
+        [
+            *prefix,
+            load_map_id(dst=1, map_id=0),
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-1),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-3),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=flag),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_UPDATE_ELEM),
+            load_map_id(dst=1, map_id=0),
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-1),
             raw_insn(BPF_CALL, imm=BPF_FUNC_MAP_LOOKUP_ELEM),
             raw_insn(BPF_JMP_JEQ_K, dst=0, off=1, imm=0),
             raw_insn(BPF_LDX_MEM_B, dst=0, src=0),

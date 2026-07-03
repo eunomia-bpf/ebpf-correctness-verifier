@@ -88,7 +88,7 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
   bool chk_safety = true;
   switch (func_id) {
     case BPF_FUNC_map_lookup_elem: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_map_lookup_helper(r1, r2, ps, sr, chk_safety);
-    case BPF_FUNC_map_update_elem: ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4}); return compute_map_update_helper(r1, r2, r3, ps, sr, chk_safety);
+    case BPF_FUNC_map_update_elem: ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4}); return compute_map_update_helper(r1, r2, r3, r4, ps, sr, chk_safety);
     case BPF_FUNC_map_delete_elem: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_map_delete_helper(r1, r2, ps, sr, chk_safety);
     case BPF_FUNC_map_lookup_percpu_elem: ps.reg_safety_chk(0, vector<int> {1, 2, 3}); return compute_map_lookup_percpu_helper(r1, r2, r3, ps, sr, chk_safety);
     case BPF_FUNC_probe_read:
@@ -175,6 +175,13 @@ string ld_n_bytes_from_addr(const uint8_t* a, const size_t n) {
   return ss.str();
 }
 
+uint32_t ld_u32_from_addr(const uint8_t* a) {
+  return ((uint32_t)a[0]) |
+         ((uint32_t)a[1] << 8) |
+         ((uint32_t)a[2] << 16) |
+         ((uint32_t)a[3] << 24);
+}
+
 // return addr_v
 uint64_t compute_map_lookup_helper(int addr_map, uint64_t addr_k, prog_state& ps,
                                    simu_real& sr, bool chk_safety) {
@@ -186,6 +193,17 @@ uint64_t compute_map_lookup_helper(int addr_map, uint64_t addr_k, prog_state& ps
   bool stack_aligned_chk = false;
   ps.memory_access_and_safety_chk(real_addr_k, k_sz, chk_safety, is_mem_read, stack_aligned_chk);
   // get key from memory
+  if (mem_t::map_type(map_id) == MAP_TYPE_array) {
+    if (k_sz != sizeof(uint32_t)) {
+      throw string("BPF_MAP_TYPE_ARRAY requires a 4-byte key in the concrete model");
+    }
+    uint32_t key = ld_u32_from_addr((uint8_t*)real_addr_k);
+    if (key >= mem_t::map_max_entries(map_id)) return NULL_ADDR;
+    int v_mem_off = ps._mem.get_mem_off_by_idx_in_map(map_id, key);
+    uint64_t real_addr_v = (uint64_t)&ps._mem._mem[v_mem_off];
+    return get_simu_addr_by_real(real_addr_v, ps._mem, sr);
+  }
+
   string k = ld_n_bytes_from_addr((uint8_t*)real_addr_k, k_sz);
   map_t& mp = ps._mem._maps[map_id];
   auto it = mp._key_to_index.find(k);
@@ -198,6 +216,14 @@ uint64_t compute_map_lookup_helper(int addr_map, uint64_t addr_k, prog_state& ps
 
 uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, prog_state& ps,
                                    simu_real& sr, bool chk_safety) {
+  return compute_map_update_helper(addr_map, addr_k, addr_v, BPF_ANY, ps, sr, chk_safety);
+}
+
+uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, uint64_t flags,
+                                   prog_state& ps, simu_real& sr, bool chk_safety) {
+  if (flags > BPF_EXIST) {
+    throw string("unsupported bpf_map_update_elem flags: " + to_string(flags));
+  }
   int map_id = addr_map;
   int k_sz = mem_t::map_key_sz(map_id) / NUM_BYTE_BITS;
   uint64_t real_addr_k = get_real_addr_by_simu(addr_k, ps._mem, sr, PTR_TO_STACK);
@@ -205,8 +231,27 @@ uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_
   bool stack_aligned_chk = false;
   ps.memory_access_and_safety_chk(real_addr_k, k_sz, chk_safety, is_mem_read, stack_aligned_chk);
   // get key and value from memory
-  string k = ld_n_bytes_from_addr((uint8_t*)real_addr_k, k_sz);
   uint64_t real_addr_v = get_real_addr_by_simu(addr_v, ps._mem, sr, PTR_TO_STACK);
+
+  if (mem_t::map_type(map_id) == MAP_TYPE_array) {
+    if (k_sz != sizeof(uint32_t)) {
+      throw string("BPF_MAP_TYPE_ARRAY requires a 4-byte key in the concrete model");
+    }
+    uint32_t key = ld_u32_from_addr((uint8_t*)real_addr_k);
+    if (key >= mem_t::map_max_entries(map_id)) return MAP_RET_E2BIG;
+    if (flags == BPF_NOEXIST) return MAP_RET_EEXIST;
+    unsigned int v_sz = mem_t::map_val_sz(map_id) / NUM_BYTE_BITS;
+    unsigned int off = ps._mem.get_mem_off_by_idx_in_map(map_id, key);
+    memcpy(&ps._mem._mem[off], (uint8_t*)real_addr_v, sizeof(uint8_t)*v_sz);
+    return MAP_UPD_RET;
+  }
+
+  string k = ld_n_bytes_from_addr((uint8_t*)real_addr_k, k_sz);
+  map_t& mp = ps._mem._maps[map_id];
+  bool key_exists = mp._key_to_index.find(k) != mp._key_to_index.end();
+  if (flags == BPF_NOEXIST && key_exists) return MAP_RET_EEXIST;
+  if (flags == BPF_EXIST && !key_exists) return MAP_DEL_RET_IF_KEY_INEXIST;
+
   ps._mem.update_kv_in_map(map_id, k, (uint8_t*)real_addr_v);
   return MAP_UPD_RET;
 }
@@ -1744,7 +1789,7 @@ z3::expr predicate_map_lookup_percpu_helper(z3::expr addr_map, z3::expr addr_k, 
 
 // "out" is the return value
 z3::expr predicate_map_update_helper_for_one_map(int map_id, z3::expr map_id_path_cond,
-    z3::expr addr_k, z3::expr addr_v, z3::expr out, smt_var& sv, unsigned int block, bool enable_addr_off, bool is_win) {
+    z3::expr addr_k, z3::expr addr_v, z3::expr flags, z3::expr out, smt_var& sv, unsigned int block, bool enable_addr_off, bool is_win) {
   // cout << "predicate_map_update_helper_for_one_map: " << map_id << " " << map_id_path_cond << endl;
   z3::expr f_ret = string_to_expr("true");
   smt_mem& mem = sv.mem_var;
@@ -1759,6 +1804,10 @@ z3::expr predicate_map_update_helper_for_one_map(int map_id, z3::expr map_id_pat
                            map_id_path_cond, enable_addr_off, is_win) &&
       predicate_ld_n_bytes(v_sz / NUM_BYTE_BITS, addr_v, sv, v, block,
                            map_id_path_cond, enable_addr_off, is_win);
+  z3::expr flag_any = (flags == to_expr((uint64_t)BPF_ANY));
+  z3::expr flag_noexist = (flags == to_expr((uint64_t)BPF_NOEXIST));
+  z3::expr flag_exist = (flags == to_expr((uint64_t)BPF_EXIST));
+  z3::expr allowed_flags = flag_any || flag_noexist || flag_exist;
   if (mem_t::map_type(map_id) == MAP_TYPE_array) {
     if (k_sz != 32) {
       throw string("BPF_MAP_TYPE_ARRAY requires a 4-byte key in the SMT model");
@@ -1766,23 +1815,25 @@ z3::expr predicate_map_update_helper_for_one_map(int map_id, z3::expr map_id_pat
 
     z3::expr in_bounds = array_map_key_in_bounds(map_id, k);
     z3::expr val_addr = array_map_value_addr(map_id, k, sv);
-    z3::expr f = key_val_f;
-    f = f && z3::implies(in_bounds, (out == MAP_UPD_RET_EXPR) && (addr_map_v == val_addr));
-    f = f && z3::implies(!in_bounds, out != MAP_UPD_RET_EXPR);
+    z3::expr f = key_val_f && allowed_flags;
+    f = f && z3::implies(in_bounds && (flag_any || flag_exist),
+                         (out == MAP_UPD_RET_EXPR) && (addr_map_v == val_addr));
+    f = f && z3::implies(in_bounds && flag_noexist, out == MAP_RET_EEXIST_EXPR);
+    f = f && z3::implies(!in_bounds, out == MAP_RET_E2BIG_EXPR);
 
     z3::expr is_valid = sv.update_is_valid();
     z3::expr cond = sv.mem_var.get_block_path_cond(block) && map_id_path_cond;
-    f_ret = f_ret && z3::implies(!(cond && in_bounds), is_valid == Z3_false);
-    f_ret = f_ret && z3::implies(cond && in_bounds, is_valid == Z3_true);
+    z3::expr active_update = cond && in_bounds && (flag_any || flag_exist);
+    f_ret = f_ret && (is_valid == active_update);
     f_ret = f_ret && z3::implies(map_id_path_cond, f);
     mem._map_tables[map_id]._wt.add(block, is_valid, k, addr_map_v);
-    mem.add_ptr_by_map_id(addr_map_v, map_id, cond && in_bounds);
+    mem.add_ptr_by_map_id(addr_map_v, map_id, active_update);
     f_ret = f_ret && predicate_st_n_bytes(v_sz / NUM_BYTE_BITS, v, addr_map_v, sv, block,
-                                          cond && in_bounds, enable_addr_off);
+                                          active_update, enable_addr_off);
     return f_ret;
   }
 
-  z3::expr f = (out == MAP_UPD_RET_EXPR) && key_val_f;
+  z3::expr f = key_val_f && allowed_flags;
   z3::expr next_addr_map_v = mem.get_and_update_addr_v_next(map_id);
   /* add constrains on "addr_map_v".
      if the key is in the target map WT. if the corresponding value address is NULL,
@@ -1822,20 +1873,42 @@ z3::expr predicate_map_update_helper_for_one_map(int map_id, z3::expr map_id_pat
 
     f_found_in_urt = f_found_in_urt || key_found_i;
   }
-  // case 3: if the key is not in the target map
-  f = f && z3::implies(f_not_found_in_wt && (!f_found_in_urt), addr_map_v == next_addr_map_v);
+  // case 3: if the key is not in the target map state already observed by this program.
+  z3::expr f_not_found_in_urt = !f_found_in_urt;
+  f = f && z3::implies(f_not_found_in_wt && f_not_found_in_urt,
+                       addr_map_v == next_addr_map_v);
+
+  z3::expr cond = sv.mem_var.get_block_path_cond(block) && map_id_path_cond;
+  z3::expr input_key_exists = sv.update_is_valid();
+  z3::expr input_presence_valid = sv.update_is_valid();
+  z3::expr input_presence_needed =
+      cond && f_not_found_in_wt && f_not_found_in_urt && (flag_noexist || flag_exist);
+  z3::expr input_addr_map_v = z3::ite(input_key_exists, next_addr_map_v, NULL_ADDR_EXPR);
+  f_ret = f_ret && (input_presence_valid == input_presence_needed);
+  mem._map_tables[map_id]._urt.add(block, input_presence_valid, k, input_addr_map_v);
+  mem.add_ptr_by_map_id(input_addr_map_v, map_id, input_presence_needed && input_key_exists);
+
+  z3::expr key_exists = f_key_found_after_i ||
+                        (f_not_found_in_wt && f_found_in_urt) ||
+                        (f_not_found_in_wt && f_not_found_in_urt && input_key_exists);
+  z3::expr flag_allows_update = flag_any ||
+                                (flag_noexist && !key_exists) ||
+                                (flag_exist && key_exists);
+  f = f && z3::implies(flag_allows_update, out == MAP_UPD_RET_EXPR);
+  f = f && z3::implies(flag_noexist && key_exists, out == MAP_RET_EEXIST_EXPR);
+  f = f && z3::implies(flag_exist && !key_exists, out == MAP_DEL_RET_IF_KEY_INEXIST_EXPR);
+
   /* add the constrains on "is_valid" */
   z3::expr is_valid = sv.update_is_valid();
-  z3::expr cond = sv.mem_var.get_block_path_cond(block) && map_id_path_cond;
-  f_ret = f_ret && z3::implies(!cond, is_valid == Z3_false);
-  f_ret = f_ret && z3::implies(cond, is_valid == Z3_true);
+  z3::expr active_update = cond && flag_allows_update;
+  f_ret = f_ret && (is_valid == active_update);
   f_ret = f_ret && z3::implies(map_id_path_cond, f);
   // add the update entry in map WT
   mem._map_tables[map_id]._wt.add(block, is_valid, k, addr_map_v);
   // add the update entry in memory WT
-  mem.add_ptr_by_map_id(addr_map_v, map_id, cond); // todo: what if addr_map_v == NULL
+  mem.add_ptr_by_map_id(addr_map_v, map_id, active_update); // todo: what if addr_map_v == NULL
   f_ret = f_ret && predicate_st_n_bytes(v_sz / NUM_BYTE_BITS, v, addr_map_v, sv, block,
-                                        map_id_path_cond, enable_addr_off);
+                                        active_update, enable_addr_off);
 
   return f_ret;
 }
@@ -1844,6 +1917,16 @@ z3::expr predicate_map_update_helper_for_one_map(int map_id, z3::expr map_id_pat
 z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::expr addr_v,
                                      z3::expr out, smt_var& sv, unsigned int block,
                                      bool enable_addr_off, bool is_win) {
+  return predicate_map_update_helper(addr_map, addr_k, addr_v,
+                                     to_expr((uint64_t)BPF_ANY), out, sv, block,
+                                     enable_addr_off, is_win);
+}
+
+// "out" is the return value
+z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::expr addr_v,
+                                     z3::expr flags, z3::expr out, smt_var& sv,
+                                     unsigned int block, bool enable_addr_off,
+                                     bool is_win) {
   z3::expr f_ret = Z3_true;
   // get map id according to addr_map
   vector<int> map_ids;
@@ -1856,7 +1939,7 @@ z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::exp
   if (map_ids.size() == 0) {string s = "error!!!"; throw (s); return f_ret;} // todo: addr_map is not a pointer
   for (int i = 0; i < map_ids.size(); i++) {
     f_ret = f_ret && predicate_map_update_helper_for_one_map(map_ids[i], map_id_path_conds[i],
-            addr_k, addr_v, out, sv, block, enable_addr_off, is_win);
+            addr_k, addr_v, flags, out, sv, block, enable_addr_off, is_win);
   }
   return f_ret;
 }
@@ -1944,7 +2027,7 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (func_id == BPF_FUNC_map_lookup_percpu_elem) {
     return predicate_map_lookup_percpu_helper(r1, r2, r3, r0, sv, block, enable_addr_off, is_win);
   } else if (func_id == BPF_FUNC_map_update_elem) {
-    return predicate_map_update_helper(r1, r2, r3, r0, sv, block, enable_addr_off, is_win);
+    return predicate_map_update_helper(r1, r2, r3, r4, r0, sv, block, enable_addr_off, is_win);
   } else if (func_id == BPF_FUNC_map_delete_elem) {
     return predicate_map_delete_helper(r1, r2, r0, sv, block, enable_addr_off, is_win);
   } else if (bpf_helper_is_probe_read(func_id)) {
