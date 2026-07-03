@@ -57,6 +57,7 @@ extraction rather than silently modeled as ordinary maps.
 | `get_current_task_btf` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
 | `probe_read`, `probe_read_user`, `probe_read_kernel` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_numa_node_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_current_cgroup_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -106,6 +107,11 @@ modeled for statically visible 1..16-byte destination buffers as symbolic
 writes with a symbolic signed 64-bit return shared across old and new programs
 by call sequence. Source string contents, NUL termination, and the exact
 return-length/error relation remain outside the modeled slice.
+`skb_load_bytes` is modeled for original skb context arguments with statically
+visible packet offsets and 1..16-byte lengths that stay within the modeled
+packet. The helper copies packet bytes into the destination buffer and returns
+0; modified skb contexts, dynamic arguments, larger copies, and out-of-range
+packet copies remain unsupported and return `UNKNOWN`.
 
 Unsupported helper calls must not be abstracted as unconstrained success. The
 SMT wrapper reports them as `UNKNOWN` so callers can route those programs to a

@@ -1642,6 +1642,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["skb_load_bytes"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_socket_cookie"]["status"],
             "modeled-subset",
         )
@@ -1739,6 +1743,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported skb_load_bytes ctx, offset, or length outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported TC/skb metadata helper ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1814,6 +1822,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "skb_load_bytes original-skb-ctx bounded packet-copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "TC/skb metadata helper original-skb-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1884,6 +1896,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_hash_recalc arguments other than the original skb context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_skb_load_bytes modified skb contexts, dynamic offsets or lengths, lengths outside 1..16 bytes, and out-of-modeled-packet ranges",
             result["known_gaps"],
         )
         self.assertIn(

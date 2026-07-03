@@ -184,6 +184,7 @@ ktime helpers, current-task pointer reads including `get_current_task_btf`,
 `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, and
 `get_attach_cookie` original-context lookups,
+`skb_load_bytes` bounded packet copies,
 `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0 lookups,
 `get_current_comm`, bounded `probe_read` copies over modeled memory, bounded
 `probe_read_str` symbolic writes, and other read-only scalar helpers, plus

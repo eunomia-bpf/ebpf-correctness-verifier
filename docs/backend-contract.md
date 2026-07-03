@@ -138,6 +138,8 @@ The current modeled helper set is:
 - `bpf_probe_read_str`, `bpf_probe_read_user_str`, and
   `bpf_probe_read_kernel_str` for statically visible 1..16-byte symbolic writes
   into modeled destination memory;
+- `bpf_skb_load_bytes` for original skb context arguments, statically visible
+  packet offsets, and statically visible 1..16-byte in-packet copies;
 - `bpf_get_numa_node_id`;
 - `bpf_get_current_cgroup_id`;
 - `bpf_get_cgroup_classid` for original skb context arguments;
@@ -214,6 +216,14 @@ and returns a shared symbolic signed 64-bit value. It intentionally does not
 yet encode source string bytes, NUL termination, or the exact relation between
 return length, error values, and written bytes. Dynamic sizes and static sizes
 outside 1..16 remain unsupported and must return `UNKNOWN`.
+
+`bpf_skb_load_bytes` is modeled as a success-only packet copy helper for the
+original skb context argument. The raw loader requires `R2` packet offset and
+`R4` length to be statically visible, the length to be 1..16 bytes, and the
+copied range to fit within the modeled packet size. The SMT model copies bytes
+from the packet input into the `R3` destination buffer and returns 0. Modified
+skb contexts, dynamic offsets or lengths, larger copies, and ranges outside the
+modeled packet remain unsupported and must return `UNKNOWN`.
 
 Calls to helpers outside the modeled set must return `UNKNOWN`. They must not be
 treated as no-ops or unconstrained success.

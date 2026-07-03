@@ -37,6 +37,7 @@ BPF_FUNC_GET_CURRENT_PID_TGID = 14
 BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
 BPF_FUNC_GET_CGROUP_CLASSID = 17
+BPF_FUNC_SKB_LOAD_BYTES = 26
 BPF_FUNC_GET_ROUTE_REALM = 24
 BPF_FUNC_GET_HASH_RECALC = 34
 BPF_FUNC_GET_CURRENT_TASK = 35
@@ -336,6 +337,30 @@ def probe_read_str_first_byte_mask(
             raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
             raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-32),
             raw_insn(BPF_CALL, imm=helper_id),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def skb_load_bytes_first_byte_mask(
+    mask: int,
+    offset: int = 0,
+    size: int = 4,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_LOAD_BYTES),
             raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),

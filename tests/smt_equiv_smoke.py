@@ -32,6 +32,7 @@ from ebpf_fixtures import (
     func_ip_mask,
     hash_recalc_mask,
     route_realm_mask,
+    skb_load_bytes_first_byte_mask,
     skb_ancestor_cgroup_id_mask,
     skb_cgroup_classid_mask,
     skb_cgroup_id_mask,
@@ -137,6 +138,7 @@ def main(argv: list[str]) -> int:
         stack = tmp_path / "stack.ins"
         maps = tmp_path / "empty.maps"
         desc = tmp_path / "constant.desc"
+        skb_desc = tmp_path / "skb.desc"
         map_update_lookup = tmp_path / "map-update-lookup.ins"
         map_update_lookup_percpu = tmp_path / "map-update-lookup-percpu.ins"
         map_update_lookup_percpu_cpu1 = tmp_path / "map-update-lookup-percpu-cpu1.ins"
@@ -265,6 +267,11 @@ def main(argv: list[str]) -> int:
         pkt0_copy = tmp_path / "pkt0-copy.ins"
         pkt1 = tmp_path / "pkt1.ins"
         pkt_desc = tmp_path / "packet.desc"
+        skb_load_bytes_a = tmp_path / "skb-load-bytes-a.ins"
+        skb_load_bytes_b = tmp_path / "skb-load-bytes-b.ins"
+        skb_load_bytes_bad_ctx = tmp_path / "skb-load-bytes-bad-ctx.ins"
+        skb_load_bytes_bad_size = tmp_path / "skb-load-bytes-bad-size.ins"
+        skb_load_bytes_bad_offset = tmp_path / "skb-load-bytes-bad-offset.ins"
 
         ret0.write_bytes(return_constant(0))
         ret0_copy.write_bytes(return_constant(0))
@@ -315,6 +322,15 @@ def main(argv: list[str]) -> int:
         pkt0.write_bytes(packet_byte(0))
         pkt0_copy.write_bytes(packet_byte(0))
         pkt1.write_bytes(packet_byte(1))
+        skb_load_bytes_a.write_bytes(skb_load_bytes_first_byte_mask(7))
+        skb_load_bytes_b.write_bytes(skb_load_bytes_first_byte_mask(7))
+        skb_load_bytes_bad_ctx.write_bytes(
+            skb_load_bytes_first_byte_mask(7, original_ctx=False)
+        )
+        skb_load_bytes_bad_size.write_bytes(skb_load_bytes_first_byte_mask(7, size=32))
+        skb_load_bytes_bad_offset.write_bytes(
+            skb_load_bytes_first_byte_mask(7, offset=16, size=1)
+        )
         prandom_a.write_bytes(prandom_mask(7))
         prandom_b.write_bytes(prandom_mask(7))
         ktime_a.write_bytes(ktime_mask(7))
@@ -408,6 +424,7 @@ def main(argv: list[str]) -> int:
         )
         unsupported_helper.write_bytes(trace_printk())
         pkt_desc.write_text("{ pgm_input_type = 1, }\n{ max_pkt_sz = 16, }\n")
+        skb_desc.write_text("{ pgm_input_type = 3, }\n{ max_pkt_sz = 16, }\n")
 
         code, payload, stderr = run_case(tool, ret0, ret0_copy, maps, desc)
         assert code == 0, (code, payload, stderr)
@@ -662,6 +679,31 @@ def main(argv: list[str]) -> int:
         code, payload, stderr = run_case(tool, pkt0, pkt1, maps, pkt_desc)
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, skb_load_bytes_a, skb_load_bytes_b, maps, skb_desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, skb_load_bytes_a, ret1, maps, skb_desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_skb_load_bytes in [
+            skb_load_bytes_bad_ctx,
+            skb_load_bytes_bad_size,
+            skb_load_bytes_bad_offset,
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_skb_load_bytes, bad_skb_load_bytes, maps, skb_desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert (
+                "unsupported bpf_skb_load_bytes" in payload["reason"]
+                or "unsupported BPF_FUNC_skb_load_bytes" in payload["reason"]
+            ), payload
 
     return 0
 

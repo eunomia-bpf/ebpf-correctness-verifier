@@ -1128,7 +1128,8 @@ void smt_var::init(unsigned int prog_id, unsigned int node_id, unsigned int num_
                                    pkt_end.extract(8 * i + 7, 8 * i));
     }
   }
-  if (pgm_input_type == PGM_INPUT_skb) { // add skb data start/end into pkt table
+  if (pgm_input_type == PGM_INPUT_skb &&
+      mem_t::_layout._pkt_sz >= (SKB_data_e_off + 8)) { // add skb data start/end into pkt table
     int mem_table_id = mem_var.get_mem_table_id(MEM_TABLE_pkt);
     z3::expr skb_start = mem_var._skb_start;
     z3::expr skb_end = mem_var._skb_end;
@@ -1466,7 +1467,8 @@ void inout_t::set_pkt_random_val() {
     uint8_t val = (0xff + 1) * unidist_ebpf_inst_var(gen_ebpf_inst_var);
     pkt[i] = val;
   }
-  if (mem_t::get_pgm_input_type() == PGM_INPUT_skb) {
+  if (mem_t::get_pgm_input_type() == PGM_INPUT_skb &&
+      mem_t::_layout._pkt_sz >= (SKB_data_e_off + 8)) {
     uint64_t max_uint32 = 0xffffffff;
     uint32_t skb_min_start = 1;
     uint32_t skb_max_start = max_uint32 - mem_t::_layout._skb_max_sz;

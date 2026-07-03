@@ -375,6 +375,10 @@ static inline bool bpf_helper_is_probe_read_str(int func_id) {
          func_id == BPF_FUNC_probe_read_kernel_str;
 }
 
+static inline bool bpf_helper_is_skb_load_bytes(int func_id) {
+  return func_id == BPF_FUNC_skb_load_bytes;
+}
+
 static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
   if (func_id == BPF_FUNC_get_current_comm) {
     return 4;

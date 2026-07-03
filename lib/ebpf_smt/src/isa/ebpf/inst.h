@@ -119,6 +119,7 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_get_current_comm,
   BPF_FUNC_get_cgroup_classid,
   BPF_FUNC_get_route_realm,
+  BPF_FUNC_skb_load_bytes,
   BPF_FUNC_get_numa_node_id,
   BPF_FUNC_get_current_task,
   BPF_FUNC_get_hash_recalc,

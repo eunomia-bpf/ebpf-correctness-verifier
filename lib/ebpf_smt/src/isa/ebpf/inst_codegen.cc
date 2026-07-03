@@ -32,6 +32,9 @@ uint64_t compute_probe_read_helper(uint64_t dst, uint64_t size, uint64_t unsafe_
                                    prog_state& ps, simu_real& sr, bool chk_safety);
 uint64_t compute_probe_read_str_helper(uint64_t dst, uint64_t size, uint64_t unsafe_ptr,
                                        prog_state& ps, simu_real& sr, bool chk_safety);
+uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
+                                       uint64_t len, prog_state& ps,
+                                       simu_real& sr, bool chk_safety);
 int reg_ptr_type_2_mem_table_type(int reg_type);
 int mem_table_type_2_reg_ptr_type(int mem_table_type);
 z3::expr smt_array_mem_set_same_input(smt_var& sv1, smt_var& sv2, int mem_sz, int mem_table_type, int map_id = -1);
@@ -60,10 +63,15 @@ z3::expr predicate_probe_read_helper(z3::expr dst, z3::expr size, z3::expr unsaf
 z3::expr predicate_probe_read_str_helper(z3::expr dst, z3::expr size, z3::expr out,
                                          smt_var& sv, unsigned int block,
                                          bool enable_addr_off);
+z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
+                                         z3::expr dst, z3::expr len,
+                                         z3::expr out, smt_var& sv,
+                                         unsigned int block, bool enable_addr_off);
 
 static constexpr unsigned int TASK_COMM_LEN = 16;
 static constexpr unsigned int PROBE_READ_MODELED_LEN = 4;
 static constexpr unsigned int PROBE_READ_STR_MODELED_MAX_LEN = 16;
+static constexpr unsigned int SKB_LOAD_BYTES_MODELED_MAX_LEN = 16;
 
 uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t r3,
                                  uint64_t r4, uint64_t r5, simu_real& sr, prog_state& ps) {
@@ -85,6 +93,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
       return compute_probe_read_str_helper(r1, r2, r3, ps, sr, chk_safety);
     case BPF_FUNC_tail_call: ps.reg_safety_chk(0, vector<int> {1, 2, 3}); return compute_tail_call_helper(r1, r2, r3, ps);
     case BPF_FUNC_get_current_comm: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_get_current_comm_helper(r1, r2, ps, sr, chk_safety);
+    case BPF_FUNC_skb_load_bytes:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
+      return compute_skb_load_bytes_helper(r1, r2, r3, r4, ps, sr, chk_safety);
     case BPF_FUNC_get_current_ancestor_cgroup_id:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_current_ancestor_cgroup_id_helper(r1, ps);
@@ -352,6 +363,30 @@ uint64_t compute_probe_read_str_helper(uint64_t dst, uint64_t size, uint64_t uns
   uint64_t low = ps.get_next_random_u32();
   uint64_t high = ps.get_next_random_u32();
   return (high << 32) | low;
+}
+
+uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
+                                       uint64_t len, prog_state& ps,
+                                       simu_real& sr, bool chk_safety) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_skb_load_bytes ctx; expected original context argument");
+  }
+  if ((len == 0) || (len > SKB_LOAD_BYTES_MODELED_MAX_LEN)) {
+    throw string("unsupported bpf_skb_load_bytes len: " + to_string(len));
+  }
+  if ((mem_t::_layout._skb_max_sz == 0) ||
+      (offset > UINT64_MAX - len) ||
+      (offset + len > mem_t::_layout._skb_max_sz)) {
+    throw string("unsupported bpf_skb_load_bytes range");
+  }
+
+  uint64_t real_addr_dst = get_real_addr_by_simu(dst, ps._mem, sr, ps.get_reg_type(3), len);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_dst, len, chk_safety, false, stack_aligned_chk);
+
+  uint64_t real_addr_src = (uint64_t)&ps._mem._skb[offset];
+  memcpy((uint8_t*)real_addr_dst, (uint8_t*)real_addr_src, len);
+  return 0;
 }
 
 z3::expr predicate_ldmapid(z3::expr map_id, z3::expr out, smt_var& sv, unsigned int block) {
@@ -622,20 +657,44 @@ z3::expr predicate_xadd32(z3::expr in, z3::expr addr, z3::expr off, smt_var& sv,
 }
 
 // out == *(u8*)skb[off], out: bv8
-z3::expr predicate_ldskb_byte(z3::expr off, smt_var& sv, z3::expr out, unsigned int block = 0) {
+z3::expr predicate_ldskb_byte_cond(z3::expr off, smt_var& sv, z3::expr out,
+                                   z3::expr cond, unsigned int block = 0) {
   z3::expr f = Z3_true;
   int pkt_sz = mem_t::_layout._pkt_sz;
   if (pkt_sz == 0) return f; // mean no constraints
-  f = f && ugt(pkt_sz, off);
-  z3::expr cond = sv.mem_var.get_block_path_cond(block);
+  z3::expr active_cond = sv.mem_var.get_block_path_cond(block) && cond;
+  z3::expr recorded_off = z3::ite(active_cond, off, to_expr((uint64_t)0));
+  f = f && z3::implies(active_cond, ugt(to_expr((uint64_t)pkt_sz), off));
   // todo: check the off range
   int table_id = sv.mem_var.get_mem_table_id(MEM_TABLE_pkt);
   // skb stable has no wt, so only need to search off in the urt
   smt_wt& urt = sv.mem_var._mem_tables[table_id]._urt;
-  f = f && urt_element_constrain(off, out, urt);
+  f = f && z3::implies(active_cond, urt_element_constrain(off, out, urt));
   z3::expr is_valid = sv.update_is_valid();
-  f = f && (is_valid == cond);
-  urt.add(block, is_valid, off, out);
+  f = f && (is_valid == active_cond);
+  urt.add(block, is_valid, recorded_off, out);
+  return f;
+}
+
+z3::expr predicate_ldskb_byte(z3::expr off, smt_var& sv, z3::expr out, unsigned int block = 0) {
+  return predicate_ldskb_byte_cond(off, sv, out, Z3_true, block);
+}
+
+// out == skb payload[off], out: bv8
+z3::expr predicate_ldskb_data_byte_cond(z3::expr off, smt_var& sv, z3::expr out,
+                                        z3::expr cond, unsigned int block = 0) {
+  z3::expr f = Z3_true;
+  int skb_sz = mem_t::_layout._skb_max_sz;
+  if (skb_sz == 0) return Z3_false;
+  z3::expr active_cond = sv.mem_var.get_block_path_cond(block) && cond;
+  z3::expr recorded_off = z3::ite(active_cond, off, to_expr((uint64_t)0));
+  f = f && z3::implies(active_cond, ugt(to_expr((uint64_t)skb_sz), off));
+  int table_id = sv.mem_var.get_mem_table_id(MEM_TABLE_skb);
+  smt_wt& urt = sv.mem_var._mem_tables[table_id]._urt;
+  f = f && z3::implies(active_cond, urt_element_constrain(off, out, urt));
+  z3::expr is_valid = sv.update_is_valid();
+  f = f && (is_valid == active_cond);
+  urt.add(block, is_valid, recorded_off, out);
   return f;
 }
 
@@ -1826,6 +1885,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
     return predicate_probe_read_str_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_get_current_comm) {
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
+  } else if (func_id == BPF_FUNC_skb_load_bytes) {
+    return predicate_skb_load_bytes_helper(r1, r2, r3, r4, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_get_current_ancestor_cgroup_id) {
     return predicate_current_ancestor_cgroup_id_helper(r1, r0, sv);
   } else if (func_id == BPF_FUNC_skb_ancestor_cgroup_id) {
@@ -1950,6 +2011,41 @@ z3::expr predicate_probe_read_str_helper(z3::expr dst, z3::expr size, z3::expr o
     }
     f = f && predicate_st_byte(byte, dst, to_expr((uint64_t)i), sv, block,
                                byte_is_written, false, enable_addr_off);
+  }
+  return f;
+}
+
+z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
+                                         z3::expr dst, z3::expr len,
+                                         z3::expr out, smt_var& sv,
+                                         unsigned int block,
+                                         bool enable_addr_off) {
+  if (mem_t::_layout._skb_max_sz == 0) {
+    return Z3_false;
+  }
+
+  z3::expr allowed_len = Z3_false;
+  for (unsigned int modeled_len = 1; modeled_len <= SKB_LOAD_BYTES_MODELED_MAX_LEN;
+       modeled_len++) {
+    allowed_len = allowed_len || (len == to_expr((uint64_t)modeled_len));
+  }
+  z3::expr last_offset = offset + len - to_expr((uint64_t)1);
+  z3::expr in_range = uge(last_offset, offset) &&
+      ugt(to_expr((uint64_t)mem_t::_layout._skb_max_sz), last_offset);
+  z3::expr f = (ctx == smt_input::reg_expr(1)) && (out == to_expr((int64_t)0)) &&
+               allowed_len && in_range;
+
+  for (unsigned int i = 0; i < SKB_LOAD_BYTES_MODELED_MAX_LEN; i++) {
+    z3::expr byte = sv.new_var(8);
+    z3::expr byte_is_copied = Z3_false;
+    for (unsigned int modeled_len = i + 1; modeled_len <= SKB_LOAD_BYTES_MODELED_MAX_LEN;
+         modeled_len++) {
+      byte_is_copied = byte_is_copied || (len == to_expr((uint64_t)modeled_len));
+    }
+    f = f && predicate_ldskb_data_byte_cond(offset + to_expr((uint64_t)i), sv, byte,
+                                            byte_is_copied, block) &&
+        predicate_st_byte(byte, dst, to_expr((uint64_t)i), sv, block,
+                          byte_is_copied, false, enable_addr_off);
   }
   return f;
 }
@@ -2132,6 +2228,22 @@ void counterex_urt_2_input_mem(inout_t& input, z3::model & mdl, smt_var& sv, smt
   }
 }
 
+void counterex_urt_2_input_skb(inout_t& input, z3::model& mdl, smt_var& sv) {
+  int skb_sz = mem_t::_layout._skb_max_sz;
+  if (skb_sz == 0) return;
+  int skb_mem_id = sv.mem_var.get_mem_table_id(MEM_TABLE_skb);
+  assert(skb_mem_id != -1);
+  vector<pair<uint64_t, uint8_t>> mem_addr_val;
+  bool skb_null_off_chk = false;
+  get_mem_from_mdl(mem_addr_val, mdl, sv, skb_mem_id, skb_null_off_chk);
+  for (int i = 0; i < mem_addr_val.size(); i++) {
+    uint64_t off = mem_addr_val[i].first;
+    uint8_t val = mem_addr_val[i].second;
+    assert(off < (uint64_t)skb_sz);
+    input.skb[off] = val;
+  }
+}
+
 void counterex_2_input_simu_pkt_s(inout_t& input, z3::model& mdl, smt_var& sv) {
   z3::expr z3_pkt_s = mdl.eval(sv.get_pkt_start_addr());
   input.input_simu_pkt_s = get_uint64_from_bv64(z3_pkt_s, false); // r10: stack bottom
@@ -2177,6 +2289,7 @@ void counterex_urt_2_input_mem_for_one_sv(inout_t& input, z3::model & mdl, smt_v
   counterex_2_input_simu_pkt_ptrs(input, mdl, sv);
   counterex_2_input_randoms_u32(input, mdl, sv);
   counterex_urt_2_input_mem(input, mdl, sv, sin, input.input_simu_pkt_s);
+  counterex_urt_2_input_skb(input, mdl, sv);
   for (int i = 0; i < mem_t::maps_number(); i++) {
     int mem_id = sv.mem_var.get_mem_table_id(MEM_TABLE_map, i);
     assert(mem_id != -1);
@@ -2225,6 +2338,7 @@ void counterex_2_input_mem(inout_t& input, z3::model & mdl,
   input.clear();
   input.init();
   input.set_pkt_random_val();
+  input.set_skb_random_val();
   // update input memory for executing path condition later
   counterex_urt_2_input_mem_for_one_sv(input, mdl, sv2, sin2);
   // update sv1[sv1_id] finally, the same update before will be overwritten
@@ -2240,6 +2354,7 @@ void counterex_2_input_mem(inout_t& input, z3::model & mdl, smt_var& sv, smt_inp
   input.clear();
   input.init();
   input.set_pkt_random_val();
+  input.set_skb_random_val();
   counterex_urt_2_input_mem_for_one_sv(input, mdl, sv, sin);
   counterex_2_input_regs(input, mdl, sv, sin);
 }
