@@ -90,6 +90,8 @@ map_attr extract_attrs_from_map(string line) {
   } else if (kernel_map_type == BPF_MAP_TYPE_ARRAY ||
              kernel_map_type == BPF_MAP_TYPE_PERCPU_ARRAY) {
     map_type = MAP_TYPE_array;
+  } else if (kernel_map_type == BPF_MAP_TYPE_STACK_TRACE) {
+    map_type = MAP_TYPE_stack_trace;
   } else {
     throw string("unsupported map type: " + to_string(kernel_map_type));
   }
@@ -187,6 +189,15 @@ void validate_bounded_memory_helpers(inst* program, int length) {
     }
   };
 
+  auto kernel_map_type_supports_key_value_helpers = [](unsigned int map_type) {
+    return map_type == BPF_MAP_TYPE_HASH ||
+           map_type == BPF_MAP_TYPE_ARRAY ||
+           map_type == BPF_MAP_TYPE_PERCPU_HASH ||
+           map_type == BPF_MAP_TYPE_PERCPU_ARRAY ||
+           map_type == BPF_MAP_TYPE_LRU_HASH ||
+           map_type == BPF_MAP_TYPE_LRU_PERCPU_HASH;
+  };
+
   for (int i = 0; i < length; i++) {
     inst& insn = program[i];
     switch (insn._opcode) {
@@ -215,13 +226,26 @@ void validate_bounded_memory_helpers(inst* program, int length) {
         has_original_ctx[insn._dst_reg] = false;
         break;
       case CALL:
-        if (insn._imm == BPF_FUNC_get_current_comm) {
-          if (!has_const[2] || const_val[2] == 0 || const_val[2] > task_comm_len) {
-            throw string("unsupported bpf_get_current_comm size; expected constant 1..16");
+        if (insn._imm == BPF_FUNC_map_lookup_elem ||
+            insn._imm == BPF_FUNC_map_delete_elem) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              !kernel_map_type_supports_key_value_helpers(
+                  mem_t::map_kernel_type(const_val[1]))) {
+            throw string("unsupported " + inst::func_to_str(insn._imm) +
+                         " map; expected statically visible key/value map");
           }
         } else if (insn._imm == BPF_FUNC_map_update_elem) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              !kernel_map_type_supports_key_value_helpers(
+                  mem_t::map_kernel_type(const_val[1]))) {
+            throw string("unsupported bpf_map_update_elem map; expected statically visible key/value map");
+          }
           if (!has_const[4] || const_val[4] > map_update_max_supported_flag) {
             throw string("unsupported bpf_map_update_elem flags; expected constant BPF_ANY, BPF_NOEXIST, or BPF_EXIST");
+          }
+        } else if (insn._imm == BPF_FUNC_get_current_comm) {
+          if (!has_const[2] || const_val[2] == 0 || const_val[2] > task_comm_len) {
+            throw string("unsupported bpf_get_current_comm size; expected constant 1..16");
           }
         } else if (bpf_helper_is_probe_read(insn._imm)) {
           if (!has_const[2] || const_val[2] != probe_read_modeled_len) {
@@ -246,6 +270,17 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           }
           if (!has_const[4] || const_val[4] != 0) {
             throw string("unsupported bpf_get_stack flags; expected constant 0");
+          }
+        } else if (bpf_helper_is_get_stackid(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_get_stackid ctx; expected original context argument");
+          }
+          if (!has_const[2] || const_val[2] >= mem_t::maps_number() ||
+              mem_t::map_kernel_type(const_val[2]) != BPF_MAP_TYPE_STACK_TRACE) {
+            throw string("unsupported bpf_get_stackid map; expected statically visible stack trace map");
+          }
+          if (!has_const[3] || const_val[3] != 0) {
+            throw string("unsupported bpf_get_stackid flags; expected constant 0");
           }
         } else if (bpf_helper_is_skb_load_bytes(insn._imm)) {
           if (!has_original_ctx[1]) {

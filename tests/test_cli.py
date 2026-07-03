@@ -1629,6 +1629,9 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["get_stack"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_current_cgroup_id"]["status"], "modeled"
         )
         self.assertEqual(
@@ -1715,6 +1718,7 @@ class CliTests(unittest.TestCase):
                 "BPF_MAP_TYPE_ARRAY",
                 "BPF_MAP_TYPE_PERCPU_HASH",
                 "BPF_MAP_TYPE_PERCPU_ARRAY",
+                "BPF_MAP_TYPE_STACK_TRACE",
                 "BPF_MAP_TYPE_LRU_HASH",
                 "BPF_MAP_TYPE_LRU_PERCPU_HASH",
             ],
@@ -1749,7 +1753,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "unsupported map types outside modeled hash, array, LRU hash, and per-CPU variants",
+            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, and stack-trace maps used by get_stackid",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -1822,6 +1826,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "unsupported get_stack ctx, size, or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported get_stackid ctx, map, or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -1940,7 +1948,11 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "map types beyond hash, array, LRU hash, and per-CPU hash/array/LRU hash maps",
+            "get_stackid original-ctx stack-trace-map symbolic id equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, and stack-trace maps used by get_stackid",
             result["known_gaps"],
         )
         self.assertIn("CO-RE relocation modeling", result["known_gaps"])
@@ -1970,6 +1982,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_stack arguments other than the original context, flags other than 0, stack bytes, exact return length/error coupling, and sizes outside 1..16 bytes",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
             result["known_gaps"],
         )
         self.assertIn(

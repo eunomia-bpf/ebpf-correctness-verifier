@@ -29,6 +29,7 @@ enum MAP_TYPE {
   MAP_TYPE_array_of_maps, // MAP_TYPE_array_of_maps == **MAP_TYPE_ARRAY_OF_MAPS**
   MAP_TYPE_hash,
   MAP_TYPE_array,
+  MAP_TYPE_stack_trace,
 };
 
 struct map_attr { // map attribute

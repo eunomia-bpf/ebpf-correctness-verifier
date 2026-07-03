@@ -50,8 +50,9 @@ runs CTest. CTest covers:
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
   bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
-  and `get_stack` symbolic writes, concrete counterexamples, and
-  unsupported-helper or unsupported-map `UNKNOWN`.
+  and `get_stack` symbolic writes, `get_stackid` symbolic ids over stack-trace
+  maps, concrete counterexamples, and unsupported-helper or unsupported-map
+  `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
 release used by CI.
@@ -125,6 +126,7 @@ invocations, and emits:
 - `probe_read_str`, `probe_read_user_str`, and `probe_read_kernel_str`
   bounded symbolic string-copy equivalence;
 - `get_stack` original-context bounded symbolic stack-copy equivalence;
+- `get_stackid` original-context stack-trace-map symbolic id equivalence;
 - unsupported helper and map-type conservatism.
 
 ## Known Gaps
@@ -132,7 +134,8 @@ invocations, and emits:
 The current test suite does not prove support for:
 
 - BTF map forms beyond libbpf `__uint`/`__type` metadata;
-- map types beyond hash, array, LRU hash, and per-CPU hash/array/LRU hash maps;
+- map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, and
+  stack-trace maps used by `get_stackid`;
 - hash `max_entries` capacity, LRU eviction policy, per-CPU cross-CPU copies,
   `map_lookup_percpu_elem` CPU values other than 0, and dynamic or unsupported
   `map_update_elem` flags;
@@ -144,9 +147,10 @@ The current test suite does not prove support for:
   `probe_read`/`copy_from_user` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
-  `probe_read_str`/`get_stack` symbolic writes;
+  `probe_read_str`/`get_stack` symbolic writes and `get_stackid` symbolic ids;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
+  `get_stackid` stack-trace-map ids,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
   helpers;
@@ -191,6 +195,9 @@ The current test suite does not prove support for:
 - `bpf_get_stack` arguments other than the original context, flags other than
   0, stack bytes, exact return length/error coupling, and sizes outside 1..16
   bytes;
+- `bpf_get_stackid` arguments other than the original context, map types other
+  than `BPF_MAP_TYPE_STACK_TRACE`, flags other than 0, stack trace contents,
+  and exact return id/error coupling;
 - exact array update errno values;
 - mutable global equivalence;
 - ringbuf/perf-event output sinks;

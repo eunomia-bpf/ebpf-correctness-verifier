@@ -35,6 +35,8 @@ uint64_t compute_probe_read_str_helper(uint64_t dst, uint64_t size, uint64_t uns
 uint64_t compute_get_stack_helper(uint64_t ctx, uint64_t dst, uint64_t size,
                                   uint64_t flags, prog_state& ps,
                                   simu_real& sr, bool chk_safety);
+uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
+                                    uint64_t flags, prog_state& ps);
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
                                        uint64_t len, prog_state& ps,
                                        simu_real& sr, bool chk_safety);
@@ -85,6 +87,9 @@ z3::expr predicate_get_stack_helper(z3::expr ctx, z3::expr dst, z3::expr size,
                                     z3::expr flags, z3::expr out,
                                     smt_var& sv, unsigned int block,
                                     bool enable_addr_off);
+z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
+                                      z3::expr flags, z3::expr out,
+                                      smt_var& sv);
 z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
                                          z3::expr dst, z3::expr len,
                                          z3::expr out, smt_var& sv,
@@ -142,6 +147,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_get_stack:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
       return compute_get_stack_helper(r1, r2, r3, r4, ps, sr, chk_safety);
+    case BPF_FUNC_get_stackid:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3});
+      return compute_get_stackid_helper(r1, r2, r3, ps);
     case BPF_FUNC_tail_call: ps.reg_safety_chk(0, vector<int> {1, 2, 3}); return compute_tail_call_helper(r1, r2, r3, ps);
     case BPF_FUNC_get_current_comm: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_get_current_comm_helper(r1, r2, ps, sr, chk_safety);
     case BPF_FUNC_skb_load_bytes:
@@ -506,6 +514,21 @@ uint64_t compute_get_stack_helper(uint64_t ctx, uint64_t dst, uint64_t size,
   uint64_t low = ps.get_next_random_u32();
   uint64_t high = ps.get_next_random_u32();
   return (high << 32) | low;
+}
+
+uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
+                                    uint64_t flags, prog_state& ps) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_get_stackid ctx; expected original context argument");
+  }
+  if (map_id >= mem_t::maps_number() ||
+      mem_t::map_kernel_type((int)map_id) != BPF_MAP_TYPE_STACK_TRACE) {
+    throw string("unsupported bpf_get_stackid map; expected stack trace map");
+  }
+  if (flags != 0) {
+    throw string("unsupported bpf_get_stackid flags: " + to_string(flags));
+  }
+  return compute_symbolic_u64_helper(ps);
 }
 
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
@@ -2228,6 +2251,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (bpf_helper_is_get_stack(func_id)) {
     return predicate_get_stack_helper(r1, r2, r3, r4, r0, sv, block,
                                       enable_addr_off);
+  } else if (bpf_helper_is_get_stackid(func_id)) {
+    return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
   } else if (func_id == BPF_FUNC_get_current_comm) {
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_skb_load_bytes) {
@@ -2386,6 +2411,29 @@ z3::expr predicate_get_stack_helper(z3::expr ctx, z3::expr dst, z3::expr size,
          allowed_size &&
          predicate_probe_read_str_helper(dst, size, out, sv, block,
                                          enable_addr_off);
+}
+
+z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
+                                      z3::expr flags, z3::expr out,
+                                      smt_var& sv) {
+  vector<int> map_ids;
+  vector<z3::expr> map_id_path_conds;
+  sv.get_map_id(map_ids, map_id_path_conds, addr_map);
+  if (map_ids.size() == 0) {
+    throw string("unsupported bpf_get_stackid map; expected stack trace map");
+  }
+
+  z3::expr stack_trace_map = Z3_false;
+  for (int i = 0; i < map_ids.size(); i++) {
+    if (mem_t::map_kernel_type(map_ids[i]) == BPF_MAP_TYPE_STACK_TRACE) {
+      stack_trace_map = stack_trace_map || map_id_path_conds[i];
+    }
+  }
+
+  return (ctx == smt_input::reg_expr(1)) &&
+         stack_trace_map &&
+         (flags == to_expr((uint64_t)0)) &&
+         predicate_symbolic_u64_helper(out, sv);
 }
 
 z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,

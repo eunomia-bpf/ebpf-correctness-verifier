@@ -142,6 +142,8 @@ The current modeled helper set is:
   into modeled destination memory;
 - `bpf_get_stack` for original context arguments, flags 0, and statically
   visible 1..16-byte symbolic writes into modeled destination memory;
+- `bpf_get_stackid` for original context arguments, statically visible
+  `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
   packet offsets, and statically visible 1..16-byte in-packet copies;
 - `bpf_skb_load_bytes_relative` for original skb context arguments,
@@ -249,6 +251,18 @@ length, error values, and written bytes. Modified contexts, dynamic sizes,
 static sizes outside 1..16, and nonzero flags remain unsupported and must
 return `UNKNOWN`.
 
+`bpf_get_stackid` is modeled for the original context argument, statically
+visible `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0. The raw loader requires
+`R1` to be the original context, `R2` to be a constant stack-trace map id, and
+`R3` to be constant 0. The SMT model returns a shared symbolic signed 64-bit
+stack id or error value by call sequence. It intentionally does not encode
+stack trace contents, nonzero flags, or the exact relation between helper
+inputs, stack id allocation, and error values. Modified contexts, dynamic map
+arguments, non-stack-trace maps, and nonzero flags remain unsupported and must
+return `UNKNOWN`. Stack-trace maps are not generic key/value maps in this
+backend; `map_lookup_elem`, `map_update_elem`, and `map_delete_elem` on them
+must return `UNKNOWN`.
+
 `bpf_skb_load_bytes` is modeled as a success-only packet copy helper for the
 original skb context argument. The raw loader requires `R2` packet offset and
 `R4` length to be statically visible, the length to be 1..16 bytes, and the
@@ -311,7 +325,9 @@ errno values remain outside the precise modeled slice. Per-CPU hash, LRU hash,
 and array maps are modeled as the current
 CPU's value copy using the corresponding hash-compatible or array-compatible
 model; cross-CPU value copies and CPU range constraints remain outside the
-precise modeled slice.
+precise modeled slice. Stack-trace maps are accepted as metadata for
+`bpf_get_stackid` only; ordinary key/value map helpers on stack-trace maps
+remain unsupported and must return `UNKNOWN`.
 
 ## Stage Naming
 

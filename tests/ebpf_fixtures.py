@@ -21,6 +21,7 @@ BPF_MAP_TYPE_HASH = 1
 BPF_MAP_TYPE_ARRAY = 2
 BPF_MAP_TYPE_PERCPU_HASH = 5
 BPF_MAP_TYPE_PERCPU_ARRAY = 6
+BPF_MAP_TYPE_STACK_TRACE = 7
 BPF_MAP_TYPE_LRU_HASH = 9
 BPF_MAP_TYPE_LRU_PERCPU_HASH = 10
 BPF_MAP_TYPE_QUEUE = 22
@@ -43,6 +44,7 @@ BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
 BPF_FUNC_GET_CGROUP_CLASSID = 17
 BPF_FUNC_SKB_LOAD_BYTES = 26
+BPF_FUNC_GET_STACKID = 27
 BPF_FUNC_GET_ROUTE_REALM = 24
 BPF_FUNC_GET_HASH_RECALC = 34
 BPF_FUNC_GET_CURRENT_TASK = 35
@@ -422,6 +424,26 @@ def get_stack_first_byte_mask(
             raw_insn(BPF_ALU64_MOV_K, dst=4, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_GET_STACK),
             raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def get_stackid_mask(
+    mask: int,
+    flags: int = 0,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            load_map_id(dst=2, map_id=0),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_GET_STACKID),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),
         ]

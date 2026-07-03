@@ -31,6 +31,7 @@ BPF_MAP_TYPE_HASH = 1
 BPF_MAP_TYPE_ARRAY = 2
 BPF_MAP_TYPE_PERCPU_HASH = 5
 BPF_MAP_TYPE_PERCPU_ARRAY = 6
+BPF_MAP_TYPE_STACK_TRACE = 7
 BPF_MAP_TYPE_LRU_HASH = 9
 BPF_MAP_TYPE_LRU_PERCPU_HASH = 10
 BTF_MAGIC = 0xEB9F
@@ -75,6 +76,7 @@ SUPPORTED_SMT_MAP_TYPES = {
     BPF_MAP_TYPE_ARRAY: "BPF_MAP_TYPE_ARRAY",
     BPF_MAP_TYPE_PERCPU_HASH: "BPF_MAP_TYPE_PERCPU_HASH",
     BPF_MAP_TYPE_PERCPU_ARRAY: "BPF_MAP_TYPE_PERCPU_ARRAY",
+    BPF_MAP_TYPE_STACK_TRACE: "BPF_MAP_TYPE_STACK_TRACE",
     BPF_MAP_TYPE_LRU_HASH: "BPF_MAP_TYPE_LRU_HASH",
     BPF_MAP_TYPE_LRU_PERCPU_HASH: "BPF_MAP_TYPE_LRU_PERCPU_HASH",
 }
@@ -243,6 +245,7 @@ def build_capabilities() -> dict[str, object]:
                     "copy_from_user modeled-memory copy equivalence",
                     "probe_read_str helper variants bounded symbolic string-copy equivalence",
                     "get_stack original-ctx bounded symbolic stack-copy equivalence",
+                    "get_stackid original-ctx stack-trace-map symbolic id equivalence",
                     "compiled real-app corpus",
                     "BTF-defined map update/lookup real-app corpus",
                     "BTF-defined array map update/lookup real-app corpus",
@@ -258,7 +261,7 @@ def build_capabilities() -> dict[str, object]:
                 ],
                 "tested_conservative_unknown_cases": [
                     "malformed BTF map metadata",
-                    "unsupported map types outside modeled hash, array, LRU hash, and per-CPU variants",
+                    "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, and stack-trace maps used by get_stackid",
                     "unsupported map_update_elem flags outside BPF_ANY, BPF_NOEXIST, and BPF_EXIST",
                     "unsupported map_lookup_percpu_elem map types and CPU values outside the modeled subset",
                     "unsupported get_netns_cookie ctx arguments outside the modeled subset",
@@ -277,6 +280,7 @@ def build_capabilities() -> dict[str, object]:
                     "unsupported copy_from_user sizes outside the 4-byte modeled subset",
                     "unsupported probe_read_str sizes outside the 1..16-byte modeled subset",
                     "unsupported get_stack ctx, size, or flags outside the modeled subset",
+                    "unsupported get_stackid ctx, map, or flags outside the modeled subset",
                     "unsupported helpers such as trace_printk",
                 ],
             },
@@ -357,6 +361,10 @@ def build_capabilities() -> dict[str, object]:
             "get_stack": {
                 "status": "modeled-subset",
                 "notes": "writes statically visible 1..16-byte stack buffers for original ctx arguments and flags=0 with shared symbolic bytes and a shared symbolic signed 64-bit return; exact stack contents, flags, and return-length/error coupling are not modeled",
+            },
+            "get_stackid": {
+                "status": "modeled-subset",
+                "notes": "returns a shared symbolic signed 64-bit stack id/error for original ctx arguments, statically visible BPF_MAP_TYPE_STACK_TRACE maps, and flags=0; stack trace contents, nonzero flags, and map entry side effects are not modeled",
             },
             "get_numa_node_id": {
                 "status": "modeled",
@@ -451,6 +459,7 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_ARRAY",
                     "BPF_MAP_TYPE_PERCPU_HASH",
                     "BPF_MAP_TYPE_PERCPU_ARRAY",
+                    "BPF_MAP_TYPE_STACK_TRACE",
                     "BPF_MAP_TYPE_LRU_HASH",
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH",
                 ],
@@ -459,6 +468,7 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_ARRAY": "u32 key fixed-slot lookup/update with max_entries bounds; delete fails without mutation",
                     "BPF_MAP_TYPE_PERCPU_HASH": "current-CPU key/value lookup, update, delete, and map_lookup_percpu_elem CPU-0 lookup using the hash-compatible model; cross-CPU copies are not modeled",
                     "BPF_MAP_TYPE_PERCPU_ARRAY": "current-CPU u32-key fixed-slot lookup/update and map_lookup_percpu_elem CPU-0 lookup using the array-compatible model; cross-CPU copies are not modeled",
+                    "BPF_MAP_TYPE_STACK_TRACE": "metadata-only support for bpf_get_stackid; ordinary lookup/update/delete helpers are not modeled on stack-trace maps",
                     "BPF_MAP_TYPE_LRU_HASH": "hash-compatible key/value lookup, update, and delete; LRU eviction and capacity are not modeled",
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH": "current-CPU hash-compatible lookup, update, delete, and map_lookup_percpu_elem CPU-0 lookup; cross-CPU copies, LRU eviction, and capacity are not modeled",
                 },
@@ -470,10 +480,11 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_ARRAY",
                     "BPF_MAP_TYPE_PERCPU_HASH",
                     "BPF_MAP_TYPE_PERCPU_ARRAY",
+                    "BPF_MAP_TYPE_STACK_TRACE",
                     "BPF_MAP_TYPE_LRU_HASH",
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH",
                 ],
-                "reason": "libbpf __uint/__type definitions for hash maps, hash-compatible LRU hash maps, u32-key fixed-slot array maps, and per-CPU variants modeled as current-CPU views; map-in-map and other special map semantics are not modeled",
+                "reason": "libbpf __uint/__type definitions for hash maps, hash-compatible LRU hash maps, u32-key fixed-slot array maps, per-CPU variants modeled as current-CPU views, and stack-trace maps for bpf_get_stackid metadata; map-in-map and other special map semantics are not modeled",
             },
         },
         "test_gates": {
@@ -492,12 +503,12 @@ def build_capabilities() -> dict[str, object]:
         },
         "known_gaps": [
             "BTF map forms beyond libbpf __uint/__type metadata",
-            "map types beyond hash, array, LRU hash, and per-CPU hash/array/LRU hash maps",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, and stack-trace maps used by get_stackid",
             "hash max_entries capacity, LRU eviction policy, per-CPU cross-CPU copies, map_lookup_percpu_elem CPU values other than 0, and dynamic or unsupported map_update_elem flags",
             "CO-RE relocation modeling",
             "automatic loader/BTF program/context metadata extraction beyond section-prefix inference",
-            "helper side effects beyond map writes, get_current_comm, bounded probe_read/copy_from_user copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and bounded probe_read_str/get_stack symbolic writes",
-            "helper coverage beyond map lookup/update/delete, bounded probe_read/copy_from_user/probe_read_str/get_stack copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and symbolic scalar helpers",
+            "helper side effects beyond map writes, get_current_comm, bounded probe_read/copy_from_user copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, bounded probe_read_str/get_stack symbolic writes, and get_stackid symbolic ids",
+            "helper coverage beyond map lookup/update/delete, bounded probe_read/copy_from_user/probe_read_str/get_stack copies, get_stackid stack-trace-map ids, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and symbolic scalar helpers",
             "helper-specific monotonic, range, and stability constraints for symbolic scalar helpers",
             "bpf_get_netns_cookie arguments other than the original context",
             "bpf_get_hash_recalc arguments other than the original skb context",
@@ -519,6 +530,7 @@ def build_capabilities() -> dict[str, object]:
             "bpf_copy_from_user sizes other than 4 bytes and source pointers outside modeled memory",
             "bpf_probe_read_str source bytes, NUL-termination, exact return length/error coupling, and sizes outside 1..16 bytes",
             "bpf_get_stack arguments other than the original context, flags other than 0, stack bytes, exact return length/error coupling, and sizes outside 1..16 bytes",
+            "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
             "exact array update errno values",
             "mutable global equivalence",
             "ringbuf/perf-event output sinks",

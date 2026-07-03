@@ -17,6 +17,7 @@ from ebpf_fixtures import (
     BPF_MAP_TYPE_PERCPU_ARRAY,
     BPF_MAP_TYPE_PERCPU_HASH,
     BPF_MAP_TYPE_QUEUE,
+    BPF_MAP_TYPE_STACK_TRACE,
     BPF_NOEXIST,
     BPF_FUNC_PROBE_READ,
     BPF_FUNC_PROBE_READ_KERNEL,
@@ -36,6 +37,7 @@ from ebpf_fixtures import (
     attach_cookie_mask,
     func_ip_mask,
     get_stack_first_byte_mask,
+    get_stackid_mask,
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
@@ -173,6 +175,7 @@ def main(argv: list[str]) -> int:
         array_lookup_oob = tmp_path / "array-lookup-oob.ins"
         array_map_meta = tmp_path / "array-map.maps"
         percpu_array_map_meta = tmp_path / "percpu-array-map.maps"
+        stack_trace_map_meta = tmp_path / "stack-trace-map.maps"
         unsupported_map_meta = tmp_path / "unsupported-map.maps"
         prandom_a = tmp_path / "prandom-a.ins"
         prandom_b = tmp_path / "prandom-b.ins"
@@ -206,6 +209,10 @@ def main(argv: list[str]) -> int:
         get_stack_bad_ctx = tmp_path / "get-stack-bad-ctx.ins"
         get_stack_bad_size = tmp_path / "get-stack-bad-size.ins"
         get_stack_bad_flags = tmp_path / "get-stack-bad-flags.ins"
+        get_stackid_a = tmp_path / "get-stackid-a.ins"
+        get_stackid_b = tmp_path / "get-stackid-b.ins"
+        get_stackid_bad_ctx = tmp_path / "get-stackid-bad-ctx.ins"
+        get_stackid_bad_flags = tmp_path / "get-stackid-bad-flags.ins"
         copy_from_user_copy = tmp_path / "copy-from-user-copy.ins"
         copy_from_user_bad_size = tmp_path / "copy-from-user-bad-size.ins"
         probe_read_variants = [
@@ -384,6 +391,10 @@ def main(argv: list[str]) -> int:
             f"map0 {{ type = {BPF_MAP_TYPE_PERCPU_ARRAY}, key_size = 4, "
             "value_size = 1, max_entries = 4, fd = 0 }\n"
         )
+        stack_trace_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_STACK_TRACE}, key_size = 4, "
+            "value_size = 8, max_entries = 16, fd = 0 }\n"
+        )
         unsupported_map_meta.write_text(
             f"map0 {{ type = {BPF_MAP_TYPE_QUEUE}, key_size = 1, value_size = 1, "
             "max_entries = 32, fd = 0 }\n"
@@ -497,6 +508,10 @@ def main(argv: list[str]) -> int:
         )
         get_stack_bad_size.write_bytes(get_stack_first_byte_mask(7, size=32))
         get_stack_bad_flags.write_bytes(get_stack_first_byte_mask(7, flags=1))
+        get_stackid_a.write_bytes(get_stackid_mask(7))
+        get_stackid_b.write_bytes(get_stackid_mask(7))
+        get_stackid_bad_ctx.write_bytes(get_stackid_mask(7, original_ctx=False))
+        get_stackid_bad_flags.write_bytes(get_stackid_mask(7, flags=1))
         for copy_path, bad_size_path, helper_id in probe_read_variants:
             copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
             bad_size_path.write_bytes(
@@ -694,6 +709,43 @@ def main(argv: list[str]) -> int:
         )
         assert code == 0, (code, payload, stderr)
         assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, get_stackid_a, get_stackid_b, stack_trace_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, get_stackid_a, ret1, stack_trace_map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_get_stackid, map_path, expected_reason in [
+            (
+                get_stackid_bad_ctx,
+                stack_trace_map_meta,
+                "unsupported BPF_FUNC_get_stackid ctx",
+            ),
+            (
+                get_stackid_bad_flags,
+                stack_trace_map_meta,
+                "unsupported bpf_get_stackid flags",
+            ),
+            (get_stackid_a, map_meta, "unsupported bpf_get_stackid map"),
+            (
+                map_lookup,
+                stack_trace_map_meta,
+                "unsupported BPF_FUNC_map_lookup_elem map",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_get_stackid, bad_get_stackid, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
 
         code, payload, stderr = run_case(tool, prandom_a, prandom_b, maps, desc)
         assert code == 0, (code, payload, stderr)

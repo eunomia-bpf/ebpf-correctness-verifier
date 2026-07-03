@@ -17,8 +17,8 @@ slice. Anything outside this table should return `UNKNOWN`, not `PASS`.
 | Metadata source | Status | Notes |
 | --- | --- | --- |
 | explicit `.maps` file | Modeled | Selected with `--smt-map`. |
-| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, or their per-CPU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
-| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, and per-CPU variants. Symbol-named multi-map relocations are patched by map name. |
+| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, `BPF_MAP_TYPE_STACK_TRACE`, or per-CPU hash/array/LRU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
+| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, stack-trace, and per-CPU variants. Symbol-named multi-map relocations are patched by map name. |
 | other BTF map forms | Unknown | Map-in-map and non-standard metadata encodings remain unsupported. |
 | other map types | Unknown | Queue, stack, ringbuf, perf-event, prog-array, map-in-map, LPM trie, and storage maps are not modeled as generic key/value maps. |
 
@@ -35,7 +35,9 @@ Per-CPU array maps use the same fixed-slot model for the current CPU's value
 copy. `map_lookup_percpu_elem` is modeled only for statically visible CPU 0 on
 per-CPU map types, where it uses the current-CPU value view; non-per-CPU maps
 and other CPU values return `UNKNOWN`. Exact array update failure errno values
-remain a precision gap. Other map types are rejected during automatic metadata
+remain a precision gap. Stack-trace maps are accepted only as metadata for
+`get_stackid`; ordinary map lookup, update, and delete helpers on stack-trace
+maps return `UNKNOWN`. Other map types are rejected during automatic metadata
 extraction rather than silently modeled as ordinary maps.
 
 ## Helpers
@@ -61,6 +63,7 @@ extraction rather than silently modeled as ordinary maps.
 | `copy_from_user` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stack` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_stackid` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_load_bytes_relative` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_store_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -125,6 +128,11 @@ visible 1..16-byte destination buffers as symbolic writes with a symbolic
 signed 64-bit return shared across old and new programs by call sequence.
 Exact stack bytes, nonzero flags, modified context arguments, and the exact
 return-length/error relation remain outside the modeled slice.
+`get_stackid` is modeled for original context arguments, statically visible
+`BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0 as a symbolic signed 64-bit return
+shared across old and new programs by call sequence. Stack trace contents,
+nonzero flags, modified context arguments, non-stack-trace maps, and exact
+return id/error coupling remain outside the modeled slice.
 `skb_load_bytes` is modeled for original skb context arguments with statically
 visible packet offsets and 1..16-byte lengths that stay within the modeled
 packet. The helper copies packet bytes into the destination buffer and returns

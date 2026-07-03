@@ -383,6 +383,10 @@ static inline bool bpf_helper_is_get_stack(int func_id) {
   return func_id == BPF_FUNC_get_stack;
 }
 
+static inline bool bpf_helper_is_get_stackid(int func_id) {
+  return func_id == BPF_FUNC_get_stackid;
+}
+
 static inline bool bpf_helper_is_skb_load_bytes(int func_id) {
   return func_id == BPF_FUNC_skb_load_bytes;
 }
@@ -412,6 +416,9 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
   }
   if (bpf_helper_is_get_stack(func_id)) {
     return 6;
+  }
+  if (bpf_helper_is_get_stackid(func_id)) {
+    return 2;
   }
   if (bpf_helper_returns_symbolic_u32(func_id)) {
     return 1;
