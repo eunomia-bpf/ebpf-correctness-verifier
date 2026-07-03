@@ -161,6 +161,7 @@ unsigned int count_symbolic_u32_slots(inst* program, int length) {
 void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t task_comm_len = 16;
   static constexpr uint64_t probe_read_modeled_len = 4;
+  static constexpr uint64_t probe_read_str_max_len = 16;
   bool has_const[NUM_REGS] = {};
   uint64_t const_val[NUM_REGS] = {};
   bool has_original_ctx[NUM_REGS] = {};
@@ -209,6 +210,11 @@ void validate_bounded_memory_helpers(inst* program, int length) {
         } else if (bpf_helper_is_probe_read(insn._imm)) {
           if (!has_const[2] || const_val[2] != probe_read_modeled_len) {
             throw string("unsupported bpf_probe_read size; expected constant 4");
+          }
+        } else if (bpf_helper_is_probe_read_str(insn._imm)) {
+          if (!has_const[2] || const_val[2] == 0 ||
+              const_val[2] > probe_read_str_max_len) {
+            throw string("unsupported bpf_probe_read_str size; expected constant 1..16");
           }
         } else if (insn._imm == BPF_FUNC_map_lookup_percpu_elem) {
           if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||

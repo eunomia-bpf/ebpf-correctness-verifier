@@ -30,6 +30,8 @@ uint64_t compute_get_current_comm_helper(uint64_t buf, uint64_t size, prog_state
                                          simu_real& sr, bool chk_safety);
 uint64_t compute_probe_read_helper(uint64_t dst, uint64_t size, uint64_t unsafe_ptr,
                                    prog_state& ps, simu_real& sr, bool chk_safety);
+uint64_t compute_probe_read_str_helper(uint64_t dst, uint64_t size, uint64_t unsafe_ptr,
+                                       prog_state& ps, simu_real& sr, bool chk_safety);
 int reg_ptr_type_2_mem_table_type(int reg_type);
 int mem_table_type_2_reg_ptr_type(int mem_table_type);
 z3::expr smt_array_mem_set_same_input(smt_var& sv1, smt_var& sv2, int mem_sz, int mem_table_type, int map_id = -1);
@@ -55,9 +57,13 @@ z3::expr predicate_get_current_comm_helper(z3::expr buf, z3::expr size, z3::expr
 z3::expr predicate_probe_read_helper(z3::expr dst, z3::expr size, z3::expr unsafe_ptr,
                                      z3::expr out, smt_var& sv, unsigned int block,
                                      bool enable_addr_off, bool is_win);
+z3::expr predicate_probe_read_str_helper(z3::expr dst, z3::expr size, z3::expr out,
+                                         smt_var& sv, unsigned int block,
+                                         bool enable_addr_off);
 
 static constexpr unsigned int TASK_COMM_LEN = 16;
 static constexpr unsigned int PROBE_READ_MODELED_LEN = 4;
+static constexpr unsigned int PROBE_READ_STR_MODELED_MAX_LEN = 16;
 
 uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t r3,
                                  uint64_t r4, uint64_t r5, simu_real& sr, prog_state& ps) {
@@ -72,6 +78,11 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_probe_read_kernel:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_probe_read_helper(r1, r2, r3, ps, sr, chk_safety);
+    case BPF_FUNC_probe_read_str:
+    case BPF_FUNC_probe_read_user_str:
+    case BPF_FUNC_probe_read_kernel_str:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3});
+      return compute_probe_read_str_helper(r1, r2, r3, ps, sr, chk_safety);
     case BPF_FUNC_tail_call: ps.reg_safety_chk(0, vector<int> {1, 2, 3}); return compute_tail_call_helper(r1, r2, r3, ps);
     case BPF_FUNC_get_current_comm: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_get_current_comm_helper(r1, r2, ps, sr, chk_safety);
     case BPF_FUNC_get_current_ancestor_cgroup_id:
@@ -316,6 +327,31 @@ uint64_t compute_probe_read_helper(uint64_t dst, uint64_t size, uint64_t unsafe_
 
   memcpy((uint8_t*)real_addr_dst, (uint8_t*)real_addr_src, size);
   return 0;
+}
+
+uint64_t compute_probe_read_str_helper(uint64_t dst, uint64_t size, uint64_t unsafe_ptr,
+                                       prog_state& ps, simu_real& sr, bool chk_safety) {
+  (void)unsafe_ptr;
+  if ((size == 0) || (size > PROBE_READ_STR_MODELED_MAX_LEN)) {
+    throw string("unsupported bpf_probe_read_str size: " + to_string(size));
+  }
+
+  uint64_t real_addr_dst = get_real_addr_by_simu(dst, ps._mem, sr, ps.get_reg_type(1), size);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_dst, size, chk_safety, false, stack_aligned_chk);
+
+  uint32_t words[4] = {
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+  };
+  for (uint64_t i = 0; i < size; i++) {
+    ((uint8_t*)real_addr_dst)[i] = (uint8_t)((words[i / 4] >> (8 * (i % 4))) & 0xff);
+  }
+  uint64_t low = ps.get_next_random_u32();
+  uint64_t high = ps.get_next_random_u32();
+  return (high << 32) | low;
 }
 
 z3::expr predicate_ldmapid(z3::expr map_id, z3::expr out, smt_var& sv, unsigned int block) {
@@ -1786,6 +1822,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
     return predicate_map_delete_helper(r1, r2, r0, sv, block, enable_addr_off, is_win);
   } else if (bpf_helper_is_probe_read(func_id)) {
     return predicate_probe_read_helper(r1, r2, r3, r0, sv, block, enable_addr_off, is_win);
+  } else if (bpf_helper_is_probe_read_str(func_id)) {
+    return predicate_probe_read_str_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_get_current_comm) {
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_get_current_ancestor_cgroup_id) {
@@ -1882,6 +1920,38 @@ z3::expr predicate_probe_read_helper(z3::expr dst, z3::expr size, z3::expr unsaf
                               size_is_modeled, enable_addr_off, is_win) &&
          predicate_st_n_bytes(PROBE_READ_MODELED_LEN, bytes, dst, sv, block,
                               size_is_modeled, enable_addr_off);
+}
+
+z3::expr predicate_probe_read_str_helper(z3::expr dst, z3::expr size, z3::expr out,
+                                         smt_var& sv, unsigned int block,
+                                         bool enable_addr_off) {
+  z3::expr words[4] = {
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+  };
+  z3::expr low = sv.get_next_random_u32();
+  z3::expr high = sv.get_next_random_u32();
+  z3::expr allowed_size = Z3_false;
+  for (unsigned int modeled_size = 1; modeled_size <= PROBE_READ_STR_MODELED_MAX_LEN;
+       modeled_size++) {
+    allowed_size = allowed_size || (size == to_expr((uint64_t)modeled_size));
+  }
+
+  z3::expr f = (out == z3::concat(high, low)) && allowed_size;
+  for (unsigned int i = 0; i < PROBE_READ_STR_MODELED_MAX_LEN; i++) {
+    z3::expr byte = words[i / 4].extract(8 * (i % 4) + 7, 8 * (i % 4));
+    z3::expr byte_is_written = Z3_false;
+    for (unsigned int modeled_size = i + 1;
+         modeled_size <= PROBE_READ_STR_MODELED_MAX_LEN; modeled_size++) {
+      byte_is_written =
+          byte_is_written || (size == to_expr((uint64_t)modeled_size));
+    }
+    f = f && predicate_st_byte(byte, dst, to_expr((uint64_t)i), sv, block,
+                               byte_is_written, false, enable_addr_off);
+  }
+  return f;
 }
 
 // should make sure that the input "z3_bv8" is a z3 bv8 but not a formula

@@ -56,6 +56,7 @@ extraction rather than silently modeled as ordinary maps.
 | `get_current_task` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
 | `get_current_task_btf` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
 | `probe_read`, `probe_read_user`, `probe_read_kernel` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_numa_node_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_current_cgroup_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -98,8 +99,13 @@ across old and new programs by call sequence.
 `probe_read`, `probe_read_user`, and `probe_read_kernel` are modeled for
 statically visible 4-byte copies when both the source and destination pointers
 resolve to modeled memory. The helper copies bytes from the source to the
-destination and returns 0. Other sizes, unmodeled unsafe kernel/user pointers,
-and string-copy variants remain unsupported and return `UNKNOWN`.
+destination and returns 0. Other sizes and unmodeled unsafe kernel/user
+pointers remain unsupported and return `UNKNOWN`.
+`probe_read_str`, `probe_read_user_str`, and `probe_read_kernel_str` are
+modeled for statically visible 1..16-byte destination buffers as symbolic
+writes with a symbolic signed 64-bit return shared across old and new programs
+by call sequence. Source string contents, NUL termination, and the exact
+return-length/error relation remain outside the modeled slice.
 
 Unsupported helper calls must not be abstracted as unconstrained success. The
 SMT wrapper reports them as `UNKNOWN` so callers can route those programs to a

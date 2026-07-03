@@ -264,6 +264,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(map_delete_elem)
       MAPPER(map_lookup_percpu_elem)
       MAPPER(probe_read)
+      MAPPER(probe_read_str)
       MAPPER(ktime_get_ns)
       MAPPER(get_prandom_u32)
       MAPPER(get_smp_processor_id)
@@ -281,6 +282,8 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_current_ancestor_cgroup_id)
       MAPPER(probe_read_user)
       MAPPER(probe_read_kernel)
+      MAPPER(probe_read_user_str)
+      MAPPER(probe_read_kernel_str)
       MAPPER(jiffies64)
       MAPPER(get_netns_cookie)
       MAPPER(ktime_get_boot_ns)
@@ -1109,6 +1112,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_map_delete_elem: regs = {1, 2}; return;
         case BPF_FUNC_map_lookup_percpu_elem: regs = {1, 2, 3}; return;
         case BPF_FUNC_probe_read: regs = {1, 2, 3}; return;
+        case BPF_FUNC_probe_read_str: regs = {1, 2, 3}; return;
         case BPF_FUNC_ktime_get_ns: return;
         case BPF_FUNC_get_prandom_u32: return;
         case BPF_FUNC_get_smp_processor_id: return;
@@ -1126,6 +1130,8 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_current_ancestor_cgroup_id: regs = {1}; return;
         case BPF_FUNC_probe_read_user: regs = {1, 2, 3}; return;
         case BPF_FUNC_probe_read_kernel: regs = {1, 2, 3}; return;
+        case BPF_FUNC_probe_read_user_str: regs = {1, 2, 3}; return;
+        case BPF_FUNC_probe_read_kernel_str: regs = {1, 2, 3}; return;
         case BPF_FUNC_jiffies64: return;
         case BPF_FUNC_get_netns_cookie: regs = {1}; return;
         case BPF_FUNC_ktime_get_boot_ns: return;
@@ -1209,9 +1215,12 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_map_delete_elem: mem_access_regs = {2}; return;
       case BPF_FUNC_map_lookup_percpu_elem: mem_access_regs = {2}; return;
       case BPF_FUNC_probe_read: mem_access_regs = {1, 3}; return;
+      case BPF_FUNC_probe_read_str: mem_access_regs = {1}; return;
       case BPF_FUNC_get_current_comm: mem_access_regs = {1}; return;
       case BPF_FUNC_probe_read_user: mem_access_regs = {1, 3}; return;
       case BPF_FUNC_probe_read_kernel: mem_access_regs = {1, 3}; return;
+      case BPF_FUNC_probe_read_user_str: mem_access_regs = {1}; return;
+      case BPF_FUNC_probe_read_kernel_str: mem_access_regs = {1}; return;
       case BPF_FUNC_tail_call: mem_access_regs = {1}; return;
       case BPF_FUNC_xdp_adjust_head: mem_access_regs = {1}; return;
       case BPF_FUNC_fib_lookup: mem_access_regs = {1, 2}; return;

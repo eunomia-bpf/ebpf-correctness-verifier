@@ -17,7 +17,10 @@ from ebpf_fixtures import (
     BPF_MAP_TYPE_QUEUE,
     BPF_FUNC_PROBE_READ,
     BPF_FUNC_PROBE_READ_KERNEL,
+    BPF_FUNC_PROBE_READ_KERNEL_STR,
+    BPF_FUNC_PROBE_READ_STR,
     BPF_FUNC_PROBE_READ_USER,
+    BPF_FUNC_PROBE_READ_USER_STR,
     cgroup_classid_mask,
     current_cgroup_id_mask,
     current_comm_first_byte_mask,
@@ -47,6 +50,7 @@ from ebpf_fixtures import (
     socket_uid_mask,
     xdp_get_buff_len_mask,
     packet_byte,
+    probe_read_str_first_byte_mask,
     probe_read_stack_u32,
     prandom_mask,
     jiffies64_mask,
@@ -193,6 +197,23 @@ def main(argv: list[str]) -> int:
                 BPF_FUNC_PROBE_READ_KERNEL,
             ),
         ]
+        probe_read_str_variants = [
+            (
+                tmp_path / "probe-read-str-legacy-copy.ins",
+                tmp_path / "probe-read-str-legacy-bad-size.ins",
+                BPF_FUNC_PROBE_READ_STR,
+            ),
+            (
+                tmp_path / "probe-read-str-user-copy.ins",
+                tmp_path / "probe-read-str-user-bad-size.ins",
+                BPF_FUNC_PROBE_READ_USER_STR,
+            ),
+            (
+                tmp_path / "probe-read-str-kernel-copy.ins",
+                tmp_path / "probe-read-str-kernel-bad-size.ins",
+                BPF_FUNC_PROBE_READ_KERNEL_STR,
+            ),
+        ]
         numa_a = tmp_path / "numa-a.ins"
         numa_b = tmp_path / "numa-b.ins"
         cgroup_a = tmp_path / "cgroup-a.ins"
@@ -325,6 +346,13 @@ def main(argv: list[str]) -> int:
             copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
             bad_size_path.write_bytes(
                 probe_read_stack_u32(0x11, helper_id=helper_id, size=32)
+            )
+        for copy_path, bad_size_path, helper_id in probe_read_str_variants:
+            copy_path.write_bytes(
+                probe_read_str_first_byte_mask(7, helper_id=helper_id)
+            )
+            bad_size_path.write_bytes(
+                probe_read_str_first_byte_mask(7, helper_id=helper_id, size=32)
             )
         numa_a.write_bytes(numa_node_id_mask(15))
         numa_b.write_bytes(numa_node_id_mask(15))
@@ -492,6 +520,7 @@ def main(argv: list[str]) -> int:
             (task_btf_a, task_btf_b),
             (comm_a, comm_b),
             (comm_small_a, comm_small_b),
+            *[(copy_path, copy_path) for copy_path, _, _ in probe_read_str_variants],
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
             (cgroup_classid_a, cgroup_classid_b),
@@ -613,6 +642,18 @@ def main(argv: list[str]) -> int:
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload
             assert "unsupported bpf_probe_read size" in payload["reason"], payload
+
+        for copy_path, bad_size_path, _helper_id in probe_read_str_variants:
+            code, payload, stderr = run_case(tool, copy_path, ret1, maps, desc)
+            assert code == 1, (code, payload, stderr)
+            assert payload["result"] == "FAIL", payload
+
+            code, payload, stderr = run_case(
+                tool, bad_size_path, bad_size_path, maps, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert "unsupported bpf_probe_read_str size" in payload["reason"], payload
 
         code, payload, stderr = run_case(tool, pkt0, pkt0_copy, maps, pkt_desc)
         assert code == 0, (code, payload, stderr)

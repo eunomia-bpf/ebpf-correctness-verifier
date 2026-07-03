@@ -46,8 +46,9 @@ runs CTest. CTest covers:
   `get_attach_cookie` original-context lookups,
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
-  bounded `probe_read` copies, concrete counterexamples, and unsupported-helper
-  or unsupported-map `UNKNOWN`.
+  bounded `probe_read` copies, bounded `probe_read_str` symbolic writes,
+  concrete counterexamples, and unsupported-helper or unsupported-map
+  `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
 release used by CI.
@@ -111,6 +112,8 @@ invocations, and emits:
 - `get_current_comm` static 1..16-byte buffer equivalence;
 - `probe_read`, `probe_read_user`, and `probe_read_kernel`
   modeled-memory copy equivalence;
+- `probe_read_str`, `probe_read_user_str`, and `probe_read_kernel_str`
+  bounded symbolic string-copy equivalence;
 - unsupported helper and map-type conservatism.
 
 ## Known Gaps
@@ -148,8 +151,10 @@ The current test suite does not prove support for:
 - task pointer lifetime, type, BTF task type, and dereference constraints for
   `get_current_task` and `get_current_task_btf`;
 - `bpf_get_current_comm` dynamic sizes or static sizes outside 1..16 bytes;
-- `bpf_probe_read` sizes other than 4 bytes, source pointers outside modeled
-  memory, and string-copy variants;
+- `bpf_probe_read` sizes other than 4 bytes and source pointers outside modeled
+  memory;
+- `bpf_probe_read_str` source bytes, NUL-termination, exact return length/error
+  coupling, and sizes outside 1..16 bytes;
 - exact array update errno values;
 - mutable global equivalence;
 - ringbuf/perf-event output sinks;

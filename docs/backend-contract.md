@@ -135,6 +135,9 @@ The current modeled helper set is:
 - `bpf_get_current_task_btf` as a symbolic 64-bit task pointer return;
 - `bpf_probe_read`, `bpf_probe_read_user`, and `bpf_probe_read_kernel` for
   statically visible 4-byte copies between modeled memory regions;
+- `bpf_probe_read_str`, `bpf_probe_read_user_str`, and
+  `bpf_probe_read_kernel_str` for statically visible 1..16-byte symbolic writes
+  into modeled destination memory;
 - `bpf_get_numa_node_id`;
 - `bpf_get_current_cgroup_id`;
 - `bpf_get_cgroup_classid` for original skb context arguments;
@@ -200,8 +203,17 @@ unsupported and must return `UNKNOWN`.
 as success-only bounded memory-copy helpers. The raw loader requires `R2` to be
 a statically visible constant 4. The SMT model copies bytes from the `R3` source
 pointer to the `R1` destination pointer when both resolve to modeled memory.
-Other sizes, unmodeled unsafe kernel/user pointers, and `*_str` string-copy
-helpers remain unsupported and must return `UNKNOWN`.
+Other sizes and unmodeled unsafe kernel/user pointers remain unsupported and
+must return `UNKNOWN`.
+
+`bpf_probe_read_str`, `bpf_probe_read_user_str`, and
+`bpf_probe_read_kernel_str` are modeled for statically visible destination
+sizes from 1 through 16. The SMT model writes that many symbolic bytes, shared
+across old and new programs by call sequence, into the `R1` destination buffer
+and returns a shared symbolic signed 64-bit value. It intentionally does not
+yet encode source string bytes, NUL termination, or the exact relation between
+return length, error values, and written bytes. Dynamic sizes and static sizes
+outside 1..16 remain unsupported and must return `UNKNOWN`.
 
 Calls to helpers outside the modeled set must return `UNKNOWN`. They must not be
 treated as no-ops or unconstrained success.

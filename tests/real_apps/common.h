@@ -40,6 +40,8 @@ static __u32 (*bpf_get_route_realm)(void *ctx) = (void *)24;
 static __u64 (*bpf_get_current_task)(void) = (void *)35;
 static __u32 (*bpf_get_hash_recalc)(void *ctx) = (void *)34;
 static __u32 (*bpf_get_numa_node_id)(void) = (void *)42;
+static long (*bpf_probe_read_str)(void *dst, __u32 size,
+                                  const void *unsafe_ptr) = (void *)45;
 static __u64 (*bpf_get_socket_cookie)(void *ctx) = (void *)46;
 static __u32 (*bpf_get_socket_uid)(void *ctx) = (void *)47;
 static __u64 (*bpf_get_current_cgroup_id)(void) = (void *)80;
@@ -55,6 +57,10 @@ static long (*bpf_probe_read_user)(void *dst, __u32 size,
                                    const void *unsafe_ptr) = (void *)112;
 static long (*bpf_probe_read_kernel)(void *dst, __u32 size,
                                      const void *unsafe_ptr) = (void *)113;
+static long (*bpf_probe_read_user_str)(void *dst, __u32 size,
+                                       const void *unsafe_ptr) = (void *)114;
+static long (*bpf_probe_read_kernel_str)(void *dst, __u32 size,
+                                         const void *unsafe_ptr) = (void *)115;
 static __u64 (*bpf_get_netns_cookie)(void *ctx) = (void *)122;
 static __u64 (*bpf_ktime_get_boot_ns)(void) = (void *)125;
 static __u64 (*bpf_get_current_task_btf)(void) = (void *)158;
