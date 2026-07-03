@@ -1632,6 +1632,9 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["csum_diff"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_current_cgroup_id"]["status"], "modeled"
         )
         self.assertEqual(
@@ -1833,6 +1836,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported csum_diff nonzero or dynamic from/to sizes outside the zero-length identity subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported helpers such as trace_printk",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1952,6 +1959,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "csum_diff zero-length seed identity equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, and stack-trace maps used by get_stackid",
             result["known_gaps"],
         )
@@ -1986,6 +1997,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_csum_diff nonzero or dynamic from/to sizes, checksum arithmetic over buffers, folding/carry details, and source pointers outside modeled memory",
             result["known_gaps"],
         )
         self.assertIn(

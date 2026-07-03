@@ -190,8 +190,9 @@ ktime helpers, current-task pointer reads including `get_current_task_btf`,
 `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0 lookups,
 `get_current_comm`, bounded `probe_read` and `copy_from_user` copies over
 modeled memory, bounded `probe_read_str` and `get_stack` symbolic writes,
-`get_stackid` symbolic ids over stack-trace maps, and other read-only scalar
-helpers, plus unsupported-helper and unsupported-map `UNKNOWN` behavior.
+`get_stackid` symbolic ids over stack-trace maps, `csum_diff` zero-length seed
+identity, and other read-only scalar helpers, plus unsupported-helper and
+unsupported-map `UNKNOWN` behavior.
 It is not yet a complete CO-RE-aware object equivalence checker or a complete
 model of every eBPF helper.
 

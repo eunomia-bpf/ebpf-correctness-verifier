@@ -37,6 +37,8 @@ uint64_t compute_get_stack_helper(uint64_t ctx, uint64_t dst, uint64_t size,
                                   simu_real& sr, bool chk_safety);
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
                                     uint64_t flags, prog_state& ps);
+uint64_t compute_csum_diff_helper(uint64_t from_size, uint64_t to_size,
+                                  uint64_t seed);
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
                                        uint64_t len, prog_state& ps,
                                        simu_real& sr, bool chk_safety);
@@ -90,6 +92,8 @@ z3::expr predicate_get_stack_helper(z3::expr ctx, z3::expr dst, z3::expr size,
 z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
                                       z3::expr flags, z3::expr out,
                                       smt_var& sv);
+z3::expr predicate_csum_diff_helper(z3::expr from_size, z3::expr to_size,
+                                    z3::expr seed, z3::expr out);
 z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
                                          z3::expr dst, z3::expr len,
                                          z3::expr out, smt_var& sv,
@@ -150,6 +154,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_get_stackid:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_get_stackid_helper(r1, r2, r3, ps);
+    case BPF_FUNC_csum_diff:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
+      return compute_csum_diff_helper(r2, r4, r5);
     case BPF_FUNC_tail_call: ps.reg_safety_chk(0, vector<int> {1, 2, 3}); return compute_tail_call_helper(r1, r2, r3, ps);
     case BPF_FUNC_get_current_comm: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_get_current_comm_helper(r1, r2, ps, sr, chk_safety);
     case BPF_FUNC_skb_load_bytes:
@@ -529,6 +536,14 @@ uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
     throw string("unsupported bpf_get_stackid flags: " + to_string(flags));
   }
   return compute_symbolic_u64_helper(ps);
+}
+
+uint64_t compute_csum_diff_helper(uint64_t from_size, uint64_t to_size,
+                                  uint64_t seed) {
+  if (from_size != 0 || to_size != 0) {
+    throw string("unsupported bpf_csum_diff size; expected zero-length from/to buffers");
+  }
+  return seed & 0xffffffffULL;
 }
 
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
@@ -2253,6 +2268,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
                                       enable_addr_off);
   } else if (bpf_helper_is_get_stackid(func_id)) {
     return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
+  } else if (bpf_helper_is_csum_diff(func_id)) {
+    return predicate_csum_diff_helper(r2, r4, r5, r0);
   } else if (func_id == BPF_FUNC_get_current_comm) {
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_skb_load_bytes) {
@@ -2434,6 +2451,13 @@ z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
          stack_trace_map &&
          (flags == to_expr((uint64_t)0)) &&
          predicate_symbolic_u64_helper(out, sv);
+}
+
+z3::expr predicate_csum_diff_helper(z3::expr from_size, z3::expr to_size,
+                                    z3::expr seed, z3::expr out) {
+  return (from_size == to_expr((uint64_t)0)) &&
+         (to_size == to_expr((uint64_t)0)) &&
+         (out == z3::concat(to_expr((int32_t)0, 32), seed.extract(31, 0)));
 }
 
 z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,

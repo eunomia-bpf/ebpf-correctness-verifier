@@ -45,6 +45,7 @@ BPF_FUNC_GET_CURRENT_COMM = 16
 BPF_FUNC_GET_CGROUP_CLASSID = 17
 BPF_FUNC_SKB_LOAD_BYTES = 26
 BPF_FUNC_GET_STACKID = 27
+BPF_FUNC_CSUM_DIFF = 28
 BPF_FUNC_GET_ROUTE_REALM = 24
 BPF_FUNC_GET_HASH_RECALC = 34
 BPF_FUNC_GET_CURRENT_TASK = 35
@@ -444,6 +445,26 @@ def get_stackid_mask(
             load_map_id(dst=2, map_id=0),
             raw_insn(BPF_ALU64_MOV_K, dst=3, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_GET_STACKID),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def csum_diff_seed_mask(
+    mask: int,
+    seed: int = 0x12345678,
+    from_size: int = 0,
+    to_size: int = 0,
+) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=from_size),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=0),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=to_size),
+            raw_insn(BPF_ALU64_MOV_K, dst=5, imm=seed),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_CSUM_DIFF),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),
         ]

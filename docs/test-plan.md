@@ -127,6 +127,7 @@ invocations, and emits:
   bounded symbolic string-copy equivalence;
 - `get_stack` original-context bounded symbolic stack-copy equivalence;
 - `get_stackid` original-context stack-trace-map symbolic id equivalence;
+- `csum_diff` zero-length seed identity equivalence;
 - unsupported helper and map-type conservatism.
 
 ## Known Gaps
@@ -147,10 +148,11 @@ The current test suite does not prove support for:
   `probe_read`/`copy_from_user` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
-  `probe_read_str`/`get_stack` symbolic writes and `get_stackid` symbolic ids;
+  `probe_read_str`/`get_stack` symbolic writes, `get_stackid` symbolic ids,
+  and `csum_diff` zero-length identity;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
-  `get_stackid` stack-trace-map ids,
+  `get_stackid` stack-trace-map ids, `csum_diff` zero-length identity,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
   helpers;
@@ -198,6 +200,9 @@ The current test suite does not prove support for:
 - `bpf_get_stackid` arguments other than the original context, map types other
   than `BPF_MAP_TYPE_STACK_TRACE`, flags other than 0, stack trace contents,
   and exact return id/error coupling;
+- `bpf_csum_diff` nonzero or dynamic `from_size`/`to_size`, checksum arithmetic
+  over source buffers, folding/carry details, and source pointers outside
+  modeled memory;
 - exact array update errno values;
 - mutable global equivalence;
 - ringbuf/perf-event output sinks;

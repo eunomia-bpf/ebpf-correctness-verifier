@@ -387,6 +387,10 @@ static inline bool bpf_helper_is_get_stackid(int func_id) {
   return func_id == BPF_FUNC_get_stackid;
 }
 
+static inline bool bpf_helper_is_csum_diff(int func_id) {
+  return func_id == BPF_FUNC_csum_diff;
+}
+
 static inline bool bpf_helper_is_skb_load_bytes(int func_id) {
   return func_id == BPF_FUNC_skb_load_bytes;
 }

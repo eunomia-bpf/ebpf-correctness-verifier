@@ -30,6 +30,7 @@ from ebpf_fixtures import (
     cgroup_classid_mask,
     current_cgroup_id_mask,
     current_comm_first_byte_mask,
+    csum_diff_seed_mask,
     current_pid_tgid_mask,
     current_task_btf_mask,
     current_task_mask,
@@ -213,6 +214,10 @@ def main(argv: list[str]) -> int:
         get_stackid_b = tmp_path / "get-stackid-b.ins"
         get_stackid_bad_ctx = tmp_path / "get-stackid-bad-ctx.ins"
         get_stackid_bad_flags = tmp_path / "get-stackid-bad-flags.ins"
+        csum_diff_a = tmp_path / "csum-diff-a.ins"
+        csum_diff_b = tmp_path / "csum-diff-b.ins"
+        csum_diff_seed = tmp_path / "csum-diff-seed.ins"
+        csum_diff_bad_size = tmp_path / "csum-diff-bad-size.ins"
         copy_from_user_copy = tmp_path / "copy-from-user-copy.ins"
         copy_from_user_bad_size = tmp_path / "copy-from-user-bad-size.ins"
         probe_read_variants = [
@@ -512,6 +517,10 @@ def main(argv: list[str]) -> int:
         get_stackid_b.write_bytes(get_stackid_mask(7))
         get_stackid_bad_ctx.write_bytes(get_stackid_mask(7, original_ctx=False))
         get_stackid_bad_flags.write_bytes(get_stackid_mask(7, flags=1))
+        csum_diff_a.write_bytes(csum_diff_seed_mask(255))
+        csum_diff_b.write_bytes(csum_diff_seed_mask(255))
+        csum_diff_seed.write_bytes(return_constant(0x78))
+        csum_diff_bad_size.write_bytes(csum_diff_seed_mask(255, from_size=4))
         for copy_path, bad_size_path, helper_id in probe_read_variants:
             copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
             bad_size_path.write_bytes(
@@ -746,6 +755,27 @@ def main(argv: list[str]) -> int:
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload
             assert expected_reason in payload["reason"], payload
+
+        code, payload, stderr = run_case(tool, csum_diff_a, csum_diff_b, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, csum_diff_a, csum_diff_seed, maps, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, csum_diff_a, ret1, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, csum_diff_bad_size, csum_diff_bad_size, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_csum_diff size" in payload["reason"], payload
 
         code, payload, stderr = run_case(tool, prandom_a, prandom_b, maps, desc)
         assert code == 0, (code, payload, stderr)

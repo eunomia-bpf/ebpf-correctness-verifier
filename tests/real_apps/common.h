@@ -48,6 +48,8 @@ static long (*bpf_skb_store_bytes)(void *ctx, __u32 offset, const void *from,
 static long (*bpf_skb_load_bytes)(void *ctx, __u32 offset, void *to,
                                   __u32 len) = (void *)26;
 static long (*bpf_get_stackid)(void *ctx, void *map, __u64 flags) = (void *)27;
+static long (*bpf_csum_diff)(const void *from, __u32 from_size, const void *to,
+                             __u32 to_size, __u32 seed) = (void *)28;
 static long (*bpf_skb_load_bytes_relative)(void *ctx, __u32 offset, void *to,
                                            __u32 len,
                                            __u32 start_header) = (void *)68;

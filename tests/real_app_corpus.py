@@ -173,6 +173,12 @@ CASES = [
         expected="PASS",
     ),
     CorpusCase(
+        name="xdp_csum_diff_equivalent",
+        old_source="xdp_csum_diff_old.c",
+        new_source="xdp_csum_diff_new.c",
+        expected="PASS",
+    ),
+    CorpusCase(
         name="tc_hash_recalc_equivalent",
         old_source="tc_hash_recalc_old.c",
         new_source="tc_hash_recalc_new.c",

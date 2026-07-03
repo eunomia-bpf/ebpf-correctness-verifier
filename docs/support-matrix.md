@@ -64,6 +64,7 @@ extraction rather than silently modeled as ordinary maps.
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stack` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stackid` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `csum_diff` | Modeled subset | raw smoke, XDP real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_load_bytes_relative` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_store_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -133,6 +134,11 @@ return-length/error relation remain outside the modeled slice.
 shared across old and new programs by call sequence. Stack trace contents,
 nonzero flags, modified context arguments, non-stack-trace maps, and exact
 return id/error coupling remain outside the modeled slice.
+`csum_diff` is modeled only for the zero-length identity case: `from_size` and
+`to_size` must be statically visible 0, and the helper returns the low 32 bits
+of `seed` zero-extended into `R0`. Nonzero or dynamic buffer sizes, checksum
+arithmetic over source buffers, folding/carry details, and unmodeled source
+pointers remain unsupported and return `UNKNOWN`.
 `skb_load_bytes` is modeled for original skb context arguments with statically
 visible packet offsets and 1..16-byte lengths that stay within the modeled
 packet. The helper copies packet bytes into the destination buffer and returns
