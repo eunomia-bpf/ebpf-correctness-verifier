@@ -177,6 +177,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="tp_get_current_comm_small_buffer_equivalent",
+        old_source="tp_get_current_comm_small_old.c",
+        new_source="tp_get_current_comm_small_new.c",
+        expected="PASS",
+        section="tracepoint/syscalls/sys_enter_execve",
+    ),
+    CorpusCase(
         name="tp_probe_read_kernel_equivalent",
         old_source="tp_probe_read_kernel_old.c",
         new_source="tp_probe_read_kernel_new.c",

@@ -107,7 +107,7 @@ invocations, and emits:
 - `get_current_task` symbolic pointer equivalence;
 - `get_current_task_btf` symbolic pointer equivalence;
 - `get_current_ancestor_cgroup_id` level-0 symbolic scalar equivalence;
-- `get_current_comm` 16-byte buffer equivalence;
+- `get_current_comm` static 1..16-byte buffer equivalence;
 - `probe_read`, `probe_read_user`, and `probe_read_kernel`
   modeled-memory copy equivalence;
 - unsupported helper and map-type conservatism.
@@ -143,7 +143,7 @@ The current test suite does not prove support for:
 - `bpf_get_current_ancestor_cgroup_id` levels other than 0;
 - task pointer lifetime, type, BTF task type, and dereference constraints for
   `get_current_task` and `get_current_task_btf`;
-- `bpf_get_current_comm` buffer sizes other than 16 bytes;
+- `bpf_get_current_comm` dynamic sizes or static sizes outside 1..16 bytes;
 - `bpf_probe_read` sizes other than 4 bytes, source pointers outside modeled
   memory, and string-copy variants;
 - exact array update errno values;

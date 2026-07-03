@@ -1847,12 +1847,21 @@ z3::expr predicate_get_current_comm_helper(z3::expr buf, z3::expr size, z3::expr
       sv.get_next_random_u32(),
       sv.get_next_random_u32(),
   };
-  z3::expr f = (out == to_expr((int64_t)0)) &&
-               (size == to_expr((uint64_t)TASK_COMM_LEN));
+  z3::expr allowed_size = Z3_false;
+  for (unsigned int modeled_size = 1; modeled_size <= TASK_COMM_LEN; modeled_size++) {
+    allowed_size = allowed_size || (size == to_expr((uint64_t)modeled_size));
+  }
+  z3::expr f = (out == to_expr((int64_t)0)) && allowed_size;
   for (unsigned int i = 0; i < TASK_COMM_LEN; i++) {
     z3::expr byte = words[i / 4].extract(8 * (i % 4) + 7, 8 * (i % 4));
+    z3::expr byte_is_written = Z3_false;
+    for (unsigned int modeled_size = i + 1; modeled_size <= TASK_COMM_LEN;
+         modeled_size++) {
+      byte_is_written =
+          byte_is_written || (size == to_expr((uint64_t)modeled_size));
+    }
     f = f && predicate_st_byte(byte, buf, to_expr((uint64_t)i), sv, block,
-                               Z3_true, false, enable_addr_off);
+                               byte_is_written, false, enable_addr_off);
   }
   return f;
 }

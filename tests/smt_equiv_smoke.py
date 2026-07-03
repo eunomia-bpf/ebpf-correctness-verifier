@@ -172,6 +172,8 @@ def main(argv: list[str]) -> int:
         task_btf_b = tmp_path / "task-btf-b.ins"
         comm_a = tmp_path / "comm-a.ins"
         comm_b = tmp_path / "comm-b.ins"
+        comm_small_a = tmp_path / "comm-small-a.ins"
+        comm_small_b = tmp_path / "comm-small-b.ins"
         comm_bad_size = tmp_path / "comm-bad-size.ins"
         probe_read_variants = [
             (
@@ -312,7 +314,9 @@ def main(argv: list[str]) -> int:
         task_btf_b.write_bytes(current_task_btf_mask(255))
         comm_a.write_bytes(current_comm_first_byte_mask(7))
         comm_b.write_bytes(current_comm_first_byte_mask(7))
-        comm_bad_size.write_bytes(current_comm_first_byte_mask(7, size=8))
+        comm_small_a.write_bytes(current_comm_first_byte_mask(7, size=8))
+        comm_small_b.write_bytes(current_comm_first_byte_mask(7, size=8))
+        comm_bad_size.write_bytes(current_comm_first_byte_mask(7, size=0))
         for copy_path, bad_size_path, helper_id in probe_read_variants:
             copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
             bad_size_path.write_bytes(
@@ -478,6 +482,7 @@ def main(argv: list[str]) -> int:
             (task_a, task_b),
             (task_btf_a, task_btf_b),
             (comm_a, comm_b),
+            (comm_small_a, comm_small_b),
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
             (cgroup_classid_a, cgroup_classid_b),

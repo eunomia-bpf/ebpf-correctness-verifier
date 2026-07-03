@@ -89,9 +89,9 @@ otherwise untracked context arguments remain unsupported and return `UNKNOWN`.
 `ancestor_level` 0; other levels return `UNKNOWN`.
 `get_current_ancestor_cgroup_id` is modeled only for statically visible
 `ancestor_level` 0; other levels remain unsupported and return `UNKNOWN`.
-`get_current_comm` is modeled for the common `TASK_COMM_LEN` case only: the
-buffer size must be a statically visible constant 16, and the helper writes 16
-symbolic bytes shared across old and new programs by call sequence.
+`get_current_comm` is modeled for statically visible buffer sizes from 1
+through `TASK_COMM_LEN` (16): the helper writes that many symbolic bytes shared
+across old and new programs by call sequence.
 `probe_read`, `probe_read_user`, and `probe_read_kernel` are modeled for
 statically visible 4-byte copies when both the source and destination pointers
 resolve to modeled memory. The helper copies bytes from the source to the

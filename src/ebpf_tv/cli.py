@@ -231,7 +231,7 @@ def build_capabilities() -> dict[str, object]:
                     "get_current_task symbolic-pointer equivalence",
                     "get_current_task_btf symbolic-pointer equivalence",
                     "get_current_ancestor_cgroup_id level-0 symbolic-scalar equivalence",
-                    "get_current_comm 16-byte buffer equivalence",
+                    "get_current_comm static 1..16-byte buffer equivalence",
                     "probe_read helper variants modeled-memory copy equivalence",
                     "compiled real-app corpus",
                     "BTF-defined map update/lookup real-app corpus",
@@ -312,7 +312,7 @@ def build_capabilities() -> dict[str, object]:
             },
             "get_current_comm": {
                 "status": "modeled-subset",
-                "notes": "writes 16 symbolic TASK_COMM_LEN bytes shared across old/new programs by call sequence; other buffer sizes return UNKNOWN",
+                "notes": "writes statically visible 1..16-byte symbolic comm buffers shared across old/new programs by call sequence; dynamic or out-of-range sizes return UNKNOWN",
             },
             "get_current_task": {
                 "status": "modeled",
@@ -451,7 +451,7 @@ def build_capabilities() -> dict[str, object]:
             "bpf_get_func_ip and bpf_get_attach_cookie arguments other than the original context",
             "bpf_get_current_ancestor_cgroup_id levels other than 0",
             "task pointer lifetime, type, and dereference constraints for get_current_task and get_current_task_btf",
-            "bpf_get_current_comm buffer sizes other than 16 bytes",
+            "bpf_get_current_comm dynamic sizes or static sizes outside 1..16 bytes",
             "bpf_probe_read sizes other than 4 bytes, source pointers outside modeled memory, and string-copy variants",
             "exact array update errno values",
             "mutable global equivalence",

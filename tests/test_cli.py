@@ -1779,7 +1779,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "get_current_comm 16-byte buffer equivalence",
+            "get_current_comm static 1..16-byte buffer equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
@@ -1836,7 +1836,7 @@ class CliTests(unittest.TestCase):
             result["known_gaps"],
         )
         self.assertIn(
-            "bpf_get_current_comm buffer sizes other than 16 bytes",
+            "bpf_get_current_comm dynamic sizes or static sizes outside 1..16 bytes",
             result["known_gaps"],
         )
         self.assertIn(

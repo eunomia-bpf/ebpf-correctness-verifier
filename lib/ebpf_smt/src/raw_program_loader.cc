@@ -203,8 +203,8 @@ void validate_bounded_memory_helpers(inst* program, int length) {
         break;
       case CALL:
         if (insn._imm == BPF_FUNC_get_current_comm) {
-          if (!has_const[2] || const_val[2] != task_comm_len) {
-            throw string("unsupported bpf_get_current_comm size; expected constant 16");
+          if (!has_const[2] || const_val[2] == 0 || const_val[2] > task_comm_len) {
+            throw string("unsupported bpf_get_current_comm size; expected constant 1..16");
           }
         } else if (bpf_helper_is_probe_read(insn._imm)) {
           if (!has_const[2] || const_val[2] != probe_read_modeled_len) {

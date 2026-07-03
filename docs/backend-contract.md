@@ -130,7 +130,7 @@ The current modeled helper set is:
 - `bpf_get_smp_processor_id`;
 - `bpf_get_current_pid_tgid`;
 - `bpf_get_current_uid_gid`;
-- `bpf_get_current_comm` for statically visible 16-byte buffers;
+- `bpf_get_current_comm` for statically visible 1..16-byte buffers;
 - `bpf_get_current_task` as a symbolic 64-bit task pointer return;
 - `bpf_get_current_task_btf` as a symbolic 64-bit task pointer return;
 - `bpf_probe_read`, `bpf_probe_read_user`, and `bpf_probe_read_kernel` for
@@ -163,11 +163,12 @@ per-CPU map and the CPU argument is a statically visible constant 0. The helper
 then reuses the current-CPU map value view. Non-per-CPU maps and other CPU
 values remain unsupported and must return `UNKNOWN`.
 
-`bpf_get_current_comm` is modeled as a memory-writing helper for the common
-`TASK_COMM_LEN` case. The raw loader requires `R2` to be a statically visible
-constant 16 at the helper call. The helper returns 0 and writes 16 symbolic
-bytes, shared across old and new programs by call sequence, into the `R1`
-buffer. Other buffer sizes remain unsupported and must return `UNKNOWN`.
+`bpf_get_current_comm` is modeled as a memory-writing helper for statically
+visible buffer sizes from 1 through `TASK_COMM_LEN` (16). The raw loader
+requires `R2` to be a constant in that range at the helper call. The helper
+returns 0 and writes that many symbolic bytes, shared across old and new
+programs by call sequence, into the `R1` buffer. Dynamic sizes and static sizes
+outside 1..16 remain unsupported and must return `UNKNOWN`.
 
 `bpf_get_current_task` and `bpf_get_current_task_btf` return symbolic 64-bit
 task pointers shared across old and new programs by call sequence. The model
