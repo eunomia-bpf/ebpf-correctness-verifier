@@ -1722,6 +1722,14 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["skb_under_cgroup"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["current_task_under_cgroup"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["ringbuf_query"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1843,6 +1851,7 @@ class CliTests(unittest.TestCase):
                 "BPF_MAP_TYPE_PERCPU_HASH",
                 "BPF_MAP_TYPE_PERCPU_ARRAY",
                 "BPF_MAP_TYPE_STACK_TRACE",
+                "BPF_MAP_TYPE_CGROUP_ARRAY",
                 "BPF_MAP_TYPE_LRU_HASH",
                 "BPF_MAP_TYPE_LRU_PERCPU_HASH",
                 "BPF_MAP_TYPE_RINGBUF",
@@ -1872,8 +1881,18 @@ class CliTests(unittest.TestCase):
                 "BPF_MAP_TYPE_RINGBUF"
             ],
         )
+        self.assertIn(
+            "metadata-only",
+            result["modeled_maps"]["legacy_bpf_map_def"]["semantics"][
+                "BPF_MAP_TYPE_CGROUP_ARRAY"
+            ],
+        )
         self.assertEqual(
             result["modeled_maps"]["btf_defined_maps"]["status"], "modeled-subset"
+        )
+        self.assertIn(
+            "BPF_MAP_TYPE_CGROUP_ARRAY",
+            result["modeled_maps"]["btf_defined_maps"]["map_types"],
         )
         self.assertIn(
             "BPF_MAP_TYPE_RINGBUF",
@@ -1898,7 +1917,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
+            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2003,6 +2022,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "unsupported get_stackid ctx, map, or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported cgroup membership helper ctx, map, or index outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2173,6 +2196,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "cgroup membership helper cgroup-array symbolic membership equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "ringbuf_query ringbuf-map symbolic-snapshot equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -2185,7 +2212,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
             result["known_gaps"],
         )
         self.assertIn("CO-RE relocation modeling", result["known_gaps"])
@@ -2231,6 +2258,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_skb_under_cgroup arguments other than the original skb context, map types other than BPF_MAP_TYPE_CGROUP_ARRAY, dynamic or out-of-bounds indexes, cgroup membership state, and exact return/error coupling",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_current_task_under_cgroup map types other than BPF_MAP_TYPE_CGROUP_ARRAY, dynamic or out-of-bounds indexes, cgroup membership state, and exact return/error coupling",
             result["known_gaps"],
         )
         self.assertIn(

@@ -414,6 +414,14 @@ static inline bool bpf_helper_is_get_stackid(int func_id) {
   return func_id == BPF_FUNC_get_stackid;
 }
 
+static inline bool bpf_helper_is_skb_under_cgroup(int func_id) {
+  return func_id == BPF_FUNC_skb_under_cgroup;
+}
+
+static inline bool bpf_helper_is_current_task_under_cgroup(int func_id) {
+  return func_id == BPF_FUNC_current_task_under_cgroup;
+}
+
 static inline bool bpf_helper_is_ringbuf_query(int func_id) {
   return func_id == BPF_FUNC_ringbuf_query;
 }
@@ -470,6 +478,10 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
     return 2;
   }
   if (bpf_helper_is_get_stackid(func_id)) {
+    return 2;
+  }
+  if (bpf_helper_is_skb_under_cgroup(func_id) ||
+      bpf_helper_is_current_task_under_cgroup(func_id)) {
     return 2;
   }
   if (bpf_helper_is_ringbuf_query(func_id)) {

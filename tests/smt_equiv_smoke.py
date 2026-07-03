@@ -18,6 +18,7 @@ from ebpf_fixtures import (
     BPF_MAP_TYPE_PERF_EVENT_ARRAY,
     BPF_MAP_TYPE_PERCPU_ARRAY,
     BPF_MAP_TYPE_PERCPU_HASH,
+    BPF_MAP_TYPE_CGROUP_ARRAY,
     BPF_MAP_TYPE_QUEUE,
     BPF_MAP_TYPE_RINGBUF,
     BPF_MAP_TYPE_STACK_TRACE,
@@ -49,6 +50,8 @@ from ebpf_fixtures import (
     read_branch_records_first_byte_mask,
     get_stack_first_byte_mask,
     get_stackid_mask,
+    skb_under_cgroup_mask,
+    current_task_under_cgroup_mask,
     ringbuf_query_mask,
     perf_event_read_mask,
     hash_recalc_mask,
@@ -192,6 +195,7 @@ def main(argv: list[str]) -> int:
         array_map_meta = tmp_path / "array-map.maps"
         percpu_array_map_meta = tmp_path / "percpu-array-map.maps"
         stack_trace_map_meta = tmp_path / "stack-trace-map.maps"
+        cgroup_array_map_meta = tmp_path / "cgroup-array-map.maps"
         unsupported_map_meta = tmp_path / "unsupported-map.maps"
         prandom_a = tmp_path / "prandom-a.ins"
         prandom_b = tmp_path / "prandom-b.ins"
@@ -253,6 +257,15 @@ def main(argv: list[str]) -> int:
         get_stackid_b = tmp_path / "get-stackid-b.ins"
         get_stackid_bad_ctx = tmp_path / "get-stackid-bad-ctx.ins"
         get_stackid_bad_flags = tmp_path / "get-stackid-bad-flags.ins"
+        skb_under_cgroup_a = tmp_path / "skb-under-cgroup-a.ins"
+        skb_under_cgroup_b = tmp_path / "skb-under-cgroup-b.ins"
+        skb_under_cgroup_bad_ctx = tmp_path / "skb-under-cgroup-bad-ctx.ins"
+        skb_under_cgroup_bad_index = tmp_path / "skb-under-cgroup-bad-index.ins"
+        current_task_under_cgroup_a = tmp_path / "current-task-under-cgroup-a.ins"
+        current_task_under_cgroup_b = tmp_path / "current-task-under-cgroup-b.ins"
+        current_task_under_cgroup_bad_index = (
+            tmp_path / "current-task-under-cgroup-bad-index.ins"
+        )
         ringbuf_map_meta = tmp_path / "ringbuf-map.maps"
         ringbuf_query_a = tmp_path / "ringbuf-query-a.ins"
         ringbuf_query_b = tmp_path / "ringbuf-query-b.ins"
@@ -465,6 +478,10 @@ def main(argv: list[str]) -> int:
             f"map0 {{ type = {BPF_MAP_TYPE_STACK_TRACE}, key_size = 4, "
             "value_size = 8, max_entries = 16, fd = 0 }\n"
         )
+        cgroup_array_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_CGROUP_ARRAY}, key_size = 4, "
+            "value_size = 4, max_entries = 1, fd = 0 }\n"
+        )
         ringbuf_map_meta.write_text(
             f"map0 {{ type = {BPF_MAP_TYPE_RINGBUF}, key_size = 0, "
             "value_size = 0, max_entries = 4096, fd = 0 }\n"
@@ -638,6 +655,19 @@ def main(argv: list[str]) -> int:
         get_stackid_b.write_bytes(get_stackid_mask(7))
         get_stackid_bad_ctx.write_bytes(get_stackid_mask(7, original_ctx=False))
         get_stackid_bad_flags.write_bytes(get_stackid_mask(7, flags=1))
+        skb_under_cgroup_a.write_bytes(skb_under_cgroup_mask(7))
+        skb_under_cgroup_b.write_bytes(skb_under_cgroup_mask(15 - 8))
+        skb_under_cgroup_bad_ctx.write_bytes(
+            skb_under_cgroup_mask(7, original_ctx=False)
+        )
+        skb_under_cgroup_bad_index.write_bytes(skb_under_cgroup_mask(7, index=1))
+        current_task_under_cgroup_a.write_bytes(current_task_under_cgroup_mask(7))
+        current_task_under_cgroup_b.write_bytes(
+            current_task_under_cgroup_mask(15 - 8)
+        )
+        current_task_under_cgroup_bad_index.write_bytes(
+            current_task_under_cgroup_mask(7, index=1)
+        )
         ringbuf_query_a.write_bytes(ringbuf_query_mask(7))
         ringbuf_query_b.write_bytes(ringbuf_query_mask(15 - 8))
         ringbuf_query_bad_map.write_bytes(ringbuf_query_mask(7))
@@ -926,6 +956,61 @@ def main(argv: list[str]) -> int:
         ]:
             code, payload, stderr = run_case(
                 tool, bad_get_stackid, bad_get_stackid, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        for old_path, new_path in [
+            (skb_under_cgroup_a, skb_under_cgroup_b),
+            (current_task_under_cgroup_a, current_task_under_cgroup_b),
+        ]:
+            code, payload, stderr = run_case(
+                tool, old_path, new_path, cgroup_array_map_meta, desc
+            )
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, ret0, skb_under_cgroup_a, cgroup_array_map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_cgroup_helper, map_path, expected_reason in [
+            (
+                skb_under_cgroup_bad_ctx,
+                cgroup_array_map_meta,
+                "unsupported BPF_FUNC_skb_under_cgroup ctx",
+            ),
+            (
+                skb_under_cgroup_bad_index,
+                cgroup_array_map_meta,
+                "unsupported bpf_skb_under_cgroup index",
+            ),
+            (
+                skb_under_cgroup_a,
+                map_meta,
+                "unsupported bpf_skb_under_cgroup map",
+            ),
+            (
+                current_task_under_cgroup_bad_index,
+                cgroup_array_map_meta,
+                "unsupported bpf_current_task_under_cgroup index",
+            ),
+            (
+                current_task_under_cgroup_a,
+                map_meta,
+                "unsupported bpf_current_task_under_cgroup map",
+            ),
+            (
+                map_lookup,
+                cgroup_array_map_meta,
+                "unsupported BPF_FUNC_map_lookup_elem map",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_cgroup_helper, bad_cgroup_helper, map_path, desc
             )
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload

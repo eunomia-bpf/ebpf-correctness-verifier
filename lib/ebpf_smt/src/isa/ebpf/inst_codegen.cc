@@ -54,6 +54,11 @@ uint64_t compute_get_ns_current_pid_tgid_helper(uint64_t dev, uint64_t ino,
                                                 uint64_t size, prog_state& ps,
                                                 simu_real& sr,
                                                 bool chk_safety);
+uint64_t compute_skb_under_cgroup_helper(uint64_t ctx, uint64_t map_id,
+                                         uint64_t index, prog_state& ps);
+uint64_t compute_current_task_under_cgroup_helper(uint64_t map_id,
+                                                  uint64_t index,
+                                                  prog_state& ps);
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
                                     uint64_t flags, prog_state& ps);
 uint64_t compute_ringbuf_query_helper(uint64_t map_id, uint64_t flags,
@@ -100,6 +105,13 @@ z3::expr predicate_current_ancestor_cgroup_id_helper(z3::expr ancestor_level,
 z3::expr predicate_skb_ancestor_cgroup_id_helper(z3::expr ctx,
                                                  z3::expr ancestor_level,
                                                  z3::expr out, smt_var& sv);
+z3::expr predicate_skb_under_cgroup_helper(z3::expr ctx, z3::expr addr_map,
+                                           z3::expr index, z3::expr out,
+                                           smt_var& sv);
+z3::expr predicate_current_task_under_cgroup_helper(z3::expr addr_map,
+                                                    z3::expr index,
+                                                    z3::expr out,
+                                                    smt_var& sv);
 z3::expr predicate_ctx_symbolic_u64_helper(z3::expr ctx, z3::expr out,
                                            smt_var& sv);
 z3::expr predicate_ctx_symbolic_u32_helper(z3::expr ctx, z3::expr out,
@@ -265,6 +277,12 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
       return compute_get_ns_current_pid_tgid_helper(r1, r2, r3, r4, ps, sr,
                                                     chk_safety);
+    case BPF_FUNC_skb_under_cgroup:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3});
+      return compute_skb_under_cgroup_helper(r1, r2, r3, ps);
+    case BPF_FUNC_current_task_under_cgroup:
+      ps.reg_safety_chk(0, vector<int> {1, 2});
+      return compute_current_task_under_cgroup_helper(r1, r2, ps);
     case BPF_FUNC_get_stackid:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_get_stackid_helper(r1, r2, r3, ps);
@@ -808,6 +826,35 @@ uint64_t compute_get_ns_current_pid_tgid_helper(uint64_t dev, uint64_t ino,
         (uint8_t)((tgid >> (8 * i)) & 0xff);
   }
   return 0;
+}
+
+uint64_t compute_cgroup_membership_helper(uint64_t map_id, uint64_t index,
+                                          prog_state& ps,
+                                          const string& helper_name) {
+  if (map_id >= mem_t::maps_number() ||
+      mem_t::map_kernel_type((int)map_id) != BPF_MAP_TYPE_CGROUP_ARRAY) {
+    throw string("unsupported " + helper_name + " map; expected cgroup-array map");
+  }
+  if (index >= mem_t::map_max_entries((int)map_id)) {
+    throw string("unsupported " + helper_name + " index: " + to_string(index));
+  }
+  return compute_symbolic_u64_helper(ps);
+}
+
+uint64_t compute_skb_under_cgroup_helper(uint64_t ctx, uint64_t map_id,
+                                         uint64_t index, prog_state& ps) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_skb_under_cgroup ctx; expected original context argument");
+  }
+  return compute_cgroup_membership_helper(map_id, index, ps,
+                                          "bpf_skb_under_cgroup");
+}
+
+uint64_t compute_current_task_under_cgroup_helper(uint64_t map_id,
+                                                  uint64_t index,
+                                                  prog_state& ps) {
+  return compute_cgroup_membership_helper(map_id, index, ps,
+                                          "bpf_current_task_under_cgroup");
 }
 
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
@@ -2614,6 +2661,10 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (bpf_helper_is_get_ns_current_pid_tgid(func_id)) {
     return predicate_get_ns_current_pid_tgid_helper(r1, r2, r3, r4, r0, sv,
                                                     block, enable_addr_off);
+  } else if (bpf_helper_is_skb_under_cgroup(func_id)) {
+    return predicate_skb_under_cgroup_helper(r1, r2, r3, r0, sv);
+  } else if (bpf_helper_is_current_task_under_cgroup(func_id)) {
+    return predicate_current_task_under_cgroup_helper(r1, r2, r0, sv);
   } else if (bpf_helper_is_get_stackid(func_id)) {
     return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
   } else if (bpf_helper_is_ringbuf_query(func_id)) {
@@ -2681,6 +2732,50 @@ z3::expr predicate_skb_ancestor_cgroup_id_helper(z3::expr ctx,
   return (ctx == smt_input::reg_expr(1)) &&
          (ancestor_level == to_expr((int64_t)0)) &&
          predicate_symbolic_u64_helper(out, sv);
+}
+
+z3::expr predicate_cgroup_membership_helper(z3::expr addr_map, z3::expr index,
+                                            z3::expr out, smt_var& sv,
+                                            const string& helper_name) {
+  vector<int> map_ids;
+  vector<z3::expr> map_id_path_conds;
+  sv.get_map_id(map_ids, map_id_path_conds, addr_map);
+  if (map_ids.size() == 0) {
+    throw string("unsupported " + helper_name + " map; expected cgroup-array map");
+  }
+
+  z3::expr cgroup_array_map = Z3_false;
+  z3::expr allowed_index = Z3_false;
+  for (int i = 0; i < map_ids.size(); i++) {
+    if (mem_t::map_kernel_type(map_ids[i]) != BPF_MAP_TYPE_CGROUP_ARRAY) {
+      continue;
+    }
+    z3::expr cond = map_id_path_conds[i];
+    cgroup_array_map = cgroup_array_map || cond;
+    z3::expr index_for_map = Z3_false;
+    for (unsigned int idx = 0; idx < mem_t::map_max_entries(map_ids[i]); idx++) {
+      index_for_map = index_for_map || (index == to_expr((uint64_t)idx));
+    }
+    allowed_index = allowed_index || (cond && index_for_map);
+  }
+
+  return cgroup_array_map && allowed_index && predicate_symbolic_u64_helper(out, sv);
+}
+
+z3::expr predicate_skb_under_cgroup_helper(z3::expr ctx, z3::expr addr_map,
+                                           z3::expr index, z3::expr out,
+                                           smt_var& sv) {
+  return (ctx == smt_input::reg_expr(1)) &&
+         predicate_cgroup_membership_helper(addr_map, index, out, sv,
+                                            "bpf_skb_under_cgroup");
+}
+
+z3::expr predicate_current_task_under_cgroup_helper(z3::expr addr_map,
+                                                    z3::expr index,
+                                                    z3::expr out,
+                                                    smt_var& sv) {
+  return predicate_cgroup_membership_helper(addr_map, index, out, sv,
+                                            "bpf_current_task_under_cgroup");
 }
 
 z3::expr predicate_ctx_symbolic_u64_helper(z3::expr ctx, z3::expr out,

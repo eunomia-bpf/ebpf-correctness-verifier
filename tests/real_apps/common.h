@@ -23,6 +23,7 @@ struct bpf_pidns_info {
 #define BPF_MAP_TYPE_PERCPU_HASH 5
 #define BPF_MAP_TYPE_PERCPU_ARRAY 6
 #define BPF_MAP_TYPE_STACK_TRACE 7
+#define BPF_MAP_TYPE_CGROUP_ARRAY 8
 #define BPF_MAP_TYPE_LRU_HASH 9
 #define BPF_MAP_TYPE_LRU_PERCPU_HASH 10
 #define BPF_MAP_TYPE_QUEUE 22
@@ -56,6 +57,8 @@ static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
 static __u32 (*bpf_get_cgroup_classid)(void *ctx) = (void *)17;
 static __u64 (*bpf_perf_event_read)(void *map, __u64 flags) = (void *)22;
 static __u32 (*bpf_get_route_realm)(void *ctx) = (void *)24;
+static long (*bpf_skb_under_cgroup)(void *ctx, void *map, __u32 index) =
+    (void *)33;
 static long (*bpf_skb_store_bytes)(void *ctx, __u32 offset, const void *from,
                                    __u32 len, __u64 flags) = (void *)9;
 static long (*bpf_skb_load_bytes)(void *ctx, __u32 offset, void *to,
@@ -67,6 +70,8 @@ static long (*bpf_skb_load_bytes_relative)(void *ctx, __u32 offset, void *to,
                                            __u32 len,
                                            __u32 start_header) = (void *)68;
 static __u64 (*bpf_get_current_task)(void) = (void *)35;
+static long (*bpf_current_task_under_cgroup)(void *map, __u32 index) =
+    (void *)37;
 static __u32 (*bpf_get_hash_recalc)(void *ctx) = (void *)34;
 static __u32 (*bpf_get_numa_node_id)(void) = (void *)42;
 static long (*bpf_probe_read_str)(void *dst, __u32 size,

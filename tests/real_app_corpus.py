@@ -227,6 +227,13 @@ CASES = [
         section="classifier",
     ),
     CorpusCase(
+        name="tc_skb_under_cgroup_equivalent",
+        old_source="tc_skb_under_cgroup_old.c",
+        new_source="tc_skb_under_cgroup_new.c",
+        expected="PASS",
+        section="classifier",
+    ),
+    CorpusCase(
         name="sk_skb_cgroup_helpers_equivalent",
         old_source="sk_skb_cgroup_helpers_old.c",
         new_source="sk_skb_cgroup_helpers_new.c",
@@ -335,6 +342,13 @@ CASES = [
         name="tp_current_task_btf_equivalent",
         old_source="tp_current_task_btf_old.c",
         new_source="tp_current_task_btf_new.c",
+        expected="PASS",
+        section="tracepoint/syscalls/sys_enter_execve",
+    ),
+    CorpusCase(
+        name="tp_current_task_under_cgroup_equivalent",
+        old_source="tp_current_task_under_cgroup_old.c",
+        new_source="tp_current_task_under_cgroup_new.c",
         expected="PASS",
         section="tracepoint/syscalls/sys_enter_execve",
     ),

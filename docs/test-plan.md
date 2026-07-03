@@ -141,6 +141,7 @@ invocations, and emits:
   copy equivalence;
 - `get_ns_current_pid_tgid` zero-namespace symbolic pid/tgid copy equivalence;
 - `get_stackid` original-context stack-trace-map symbolic id equivalence;
+- cgroup membership helper cgroup-array symbolic membership equivalence;
 - `ringbuf_query` ringbuf-map symbolic-snapshot equivalence;
 - `perf_event_read` perf-event-array symbolic-counter equivalence;
 - `csum_diff` zero-length seed identity and 4-byte modeled-memory diff
@@ -153,8 +154,9 @@ The current test suite does not prove support for:
 
 - BTF map forms beyond libbpf `__uint`/`__type` metadata;
 - map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps,
-  stack-trace maps used by `get_stackid`, and ringbuf maps used by
-  `ringbuf_query`, and perf-event arrays used by `perf_event_read`;
+  stack-trace maps used by `get_stackid`, cgroup arrays used by cgroup
+  membership helpers, ringbuf maps used by `ringbuf_query`, and perf-event
+  arrays used by `perf_event_read`;
 - hash `max_entries` capacity, LRU eviction policy, per-CPU cross-CPU copies,
   `map_lookup_percpu_elem` CPU values other than 0, and dynamic or unsupported
   `map_update_elem` flags;
@@ -169,7 +171,8 @@ The current test suite does not prove support for:
   `probe_read_str`/`get_stack`/`get_branch_snapshot`/`read_branch_records`/
   `get_ns_current_pid_tgid` symbolic writes plus `get_func_arg` argument
   writes and `get_func_ret` return-value writes,
-  `get_stackid` symbolic ids, `ringbuf_query` symbolic snapshots,
+  `get_stackid` symbolic ids, cgroup membership symbolic results,
+  `ringbuf_query` symbolic snapshots,
   `perf_event_read` symbolic counters, and `csum_diff` zero-length plus
   4-byte modeled-memory diff;
 - helper coverage beyond map lookup/update/delete, bounded
@@ -177,7 +180,8 @@ The current test suite does not prove support for:
   `get_branch_snapshot`/`read_branch_records`/`get_ns_current_pid_tgid`
   symbolic writes,
   `get_func_arg` argument writes, `get_func_ret` return-value writes,
-  `get_stackid` stack-trace-map ids, `ringbuf_query` ringbuf snapshots,
+  `get_stackid` stack-trace-map ids, cgroup membership cgroup-array results,
+  `ringbuf_query` ringbuf snapshots,
   `perf_event_read` perf-event-array counters, `csum_diff` zero-length plus
   4-byte modeled-memory diff,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
@@ -250,6 +254,12 @@ The current test suite does not prove support for:
 - `bpf_get_stackid` arguments other than the original context, map types other
   than `BPF_MAP_TYPE_STACK_TRACE`, flags other than 0, stack trace contents,
   and exact return id/error coupling;
+- `bpf_skb_under_cgroup` arguments other than the original skb context, map
+  types other than `BPF_MAP_TYPE_CGROUP_ARRAY`, dynamic or out-of-bounds
+  indexes, cgroup membership state, and exact return/error coupling;
+- `bpf_current_task_under_cgroup` map types other than
+  `BPF_MAP_TYPE_CGROUP_ARRAY`, dynamic or out-of-bounds indexes, cgroup
+  membership state, and exact return/error coupling;
 - `bpf_ringbuf_query` flags outside
   `BPF_RB_AVAIL_DATA`/`BPF_RB_RING_SIZE`/`BPF_RB_CONS_POS`/`BPF_RB_PROD_POS`,
   exact snapshot values, producer/consumer ordering, and ringbuf

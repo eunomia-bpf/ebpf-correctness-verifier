@@ -273,6 +273,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_current_comm)
       MAPPER(get_cgroup_classid)
       MAPPER(get_route_realm)
+      MAPPER(skb_under_cgroup)
       MAPPER(skb_store_bytes)
       MAPPER(skb_load_bytes)
       MAPPER(skb_load_bytes_relative)
@@ -282,6 +283,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(csum_diff)
       MAPPER(get_numa_node_id)
       MAPPER(get_current_task)
+      MAPPER(current_task_under_cgroup)
       MAPPER(get_hash_recalc)
       MAPPER(get_socket_cookie)
       MAPPER(get_socket_uid)
@@ -1141,6 +1143,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_current_comm: regs = {1, 2}; return;
         case BPF_FUNC_get_cgroup_classid: regs = {1}; return;
         case BPF_FUNC_get_route_realm: regs = {1}; return;
+        case BPF_FUNC_skb_under_cgroup: regs = {1, 2, 3}; return;
         case BPF_FUNC_skb_store_bytes: regs = {1, 2, 3, 4, 5}; return;
         case BPF_FUNC_skb_load_bytes: regs = {1, 2, 3, 4}; return;
         case BPF_FUNC_skb_load_bytes_relative: regs = {1, 2, 3, 4, 5}; return;
@@ -1150,6 +1153,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_csum_diff: regs = {1, 2, 3, 4, 5}; return;
         case BPF_FUNC_get_numa_node_id: return;
         case BPF_FUNC_get_current_task: return;
+        case BPF_FUNC_current_task_under_cgroup: regs = {1, 2}; return;
         case BPF_FUNC_get_hash_recalc: regs = {1}; return;
         case BPF_FUNC_get_socket_cookie: regs = {1}; return;
         case BPF_FUNC_get_socket_uid: regs = {1}; return;

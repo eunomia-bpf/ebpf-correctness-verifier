@@ -17,8 +17,8 @@ slice. Anything outside this table should return `UNKNOWN`, not `PASS`.
 | Metadata source | Status | Notes |
 | --- | --- | --- |
 | explicit `.maps` file | Modeled | Selected with `--smt-map`. |
-| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, `BPF_MAP_TYPE_STACK_TRACE`, `BPF_MAP_TYPE_RINGBUF`, `BPF_MAP_TYPE_PERF_EVENT_ARRAY`, or per-CPU hash/array/LRU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
-| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, perf-event array, stack-trace, and per-CPU variants; ringbuf maps may omit key/value metadata. Symbol-named multi-map relocations are patched by map name. |
+| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, `BPF_MAP_TYPE_STACK_TRACE`, `BPF_MAP_TYPE_CGROUP_ARRAY`, `BPF_MAP_TYPE_RINGBUF`, `BPF_MAP_TYPE_PERF_EVENT_ARRAY`, or per-CPU hash/array/LRU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
+| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, perf-event array, stack-trace, cgroup-array, and per-CPU variants; ringbuf maps may omit key/value metadata. Symbol-named multi-map relocations are patched by map name. |
 | other BTF map forms | Unknown | Map-in-map and non-standard metadata encodings remain unsupported. |
 | other map types | Unknown | Queue, stack, prog-array, map-in-map, LPM trie, and storage maps are not modeled as generic key/value maps. |
 
@@ -43,6 +43,9 @@ discard, and dynptr/user-ringbuf operations remain outside the modeled slice
 and return `UNKNOWN`. Perf-event array maps are accepted only as metadata for
 `perf_event_read`; ordinary map lookup/update/delete, `perf_event_output`, and
 `perf_event_read_value` remain outside the modeled slice and return `UNKNOWN`.
+Cgroup-array maps are accepted only as metadata for `skb_under_cgroup` and
+`current_task_under_cgroup`; ordinary map lookup, update, and delete helpers on
+cgroup-array maps return `UNKNOWN`.
 Other map types are rejected during automatic metadata extraction rather than
 silently modeled as ordinary maps.
 
@@ -73,6 +76,8 @@ silently modeled as ordinary maps.
 | `read_branch_records` | Modeled subset | raw smoke, perf_event real-app corpus |
 | `get_ns_current_pid_tgid` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stackid` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `skb_under_cgroup` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `current_task_under_cgroup` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `ringbuf_query` | Modeled subset | raw smoke, XDP real-app corpus |
 | `perf_event_read` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `csum_diff` | Modeled subset | raw smoke, XDP real-app corpus |
@@ -193,6 +198,14 @@ slice.
 shared across old and new programs by call sequence. Stack trace contents,
 nonzero flags, modified context arguments, non-stack-trace maps, and exact
 return id/error coupling remain outside the modeled slice.
+`skb_under_cgroup` is modeled for original skb context arguments, statically
+visible `BPF_MAP_TYPE_CGROUP_ARRAY` maps, and statically visible in-bounds
+indexes. `current_task_under_cgroup` is modeled for statically visible
+`BPF_MAP_TYPE_CGROUP_ARRAY` maps and statically visible in-bounds indexes. Both
+helpers return a symbolic signed 64-bit membership/error value shared across
+old and new programs by call sequence; exact cgroup membership state, map
+contents, dynamic indexes, and exact return/error coupling remain outside the
+modeled slice.
 `ringbuf_query` is modeled for statically visible `BPF_MAP_TYPE_RINGBUF` maps
 and constant query flags `BPF_RB_AVAIL_DATA`, `BPF_RB_RING_SIZE`,
 `BPF_RB_CONS_POS`, or `BPF_RB_PROD_POS` as a symbolic 64-bit snapshot shared

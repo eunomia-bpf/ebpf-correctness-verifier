@@ -96,6 +96,8 @@ map_attr extract_attrs_from_map(string line) {
     map_type = MAP_TYPE_array;
   } else if (kernel_map_type == BPF_MAP_TYPE_STACK_TRACE) {
     map_type = MAP_TYPE_stack_trace;
+  } else if (kernel_map_type == BPF_MAP_TYPE_CGROUP_ARRAY) {
+    map_type = MAP_TYPE_cgroup_array;
   } else if (kernel_map_type == BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
     map_type = MAP_TYPE_perf_event_array;
   } else if (kernel_map_type == BPF_MAP_TYPE_RINGBUF) {
@@ -339,6 +341,25 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           }
           if (!has_const[3] || const_val[3] != 0) {
             throw string("unsupported bpf_get_stackid flags; expected constant 0");
+          }
+        } else if (bpf_helper_is_skb_under_cgroup(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_skb_under_cgroup ctx; expected original context argument");
+          }
+          if (!has_const[2] || const_val[2] >= mem_t::maps_number() ||
+              mem_t::map_kernel_type(const_val[2]) != BPF_MAP_TYPE_CGROUP_ARRAY) {
+            throw string("unsupported bpf_skb_under_cgroup map; expected statically visible cgroup-array map");
+          }
+          if (!has_const[3] || const_val[3] >= mem_t::map_max_entries(const_val[2])) {
+            throw string("unsupported bpf_skb_under_cgroup index; expected constant in-bounds index");
+          }
+        } else if (bpf_helper_is_current_task_under_cgroup(insn._imm)) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              mem_t::map_kernel_type(const_val[1]) != BPF_MAP_TYPE_CGROUP_ARRAY) {
+            throw string("unsupported bpf_current_task_under_cgroup map; expected statically visible cgroup-array map");
+          }
+          if (!has_const[2] || const_val[2] >= mem_t::map_max_entries(const_val[1])) {
+            throw string("unsupported bpf_current_task_under_cgroup index; expected constant in-bounds index");
           }
         } else if (bpf_helper_is_csum_diff(insn._imm)) {
           if (!has_const[2] ||
