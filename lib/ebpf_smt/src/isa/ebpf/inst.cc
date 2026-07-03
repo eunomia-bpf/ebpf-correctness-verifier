@@ -275,6 +275,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_route_realm)
       MAPPER(skb_store_bytes)
       MAPPER(skb_load_bytes)
+      MAPPER(skb_load_bytes_relative)
       MAPPER(get_numa_node_id)
       MAPPER(get_current_task)
       MAPPER(get_hash_recalc)
@@ -1128,6 +1129,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_route_realm: regs = {1}; return;
         case BPF_FUNC_skb_store_bytes: regs = {1, 2, 3, 4, 5}; return;
         case BPF_FUNC_skb_load_bytes: regs = {1, 2, 3, 4}; return;
+        case BPF_FUNC_skb_load_bytes_relative: regs = {1, 2, 3, 4, 5}; return;
         case BPF_FUNC_get_numa_node_id: return;
         case BPF_FUNC_get_current_task: return;
         case BPF_FUNC_get_hash_recalc: regs = {1}; return;
@@ -1229,6 +1231,7 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_get_current_comm: mem_access_regs = {1}; return;
       case BPF_FUNC_skb_store_bytes: mem_access_regs = {3}; return;
       case BPF_FUNC_skb_load_bytes: mem_access_regs = {3}; return;
+      case BPF_FUNC_skb_load_bytes_relative: mem_access_regs = {3}; return;
       case BPF_FUNC_xdp_load_bytes: mem_access_regs = {3}; return;
       case BPF_FUNC_xdp_store_bytes: mem_access_regs = {3}; return;
       case BPF_FUNC_probe_read_user: mem_access_regs = {1, 3}; return;

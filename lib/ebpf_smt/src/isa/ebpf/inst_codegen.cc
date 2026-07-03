@@ -35,6 +35,11 @@ uint64_t compute_probe_read_str_helper(uint64_t dst, uint64_t size, uint64_t uns
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
                                        uint64_t len, prog_state& ps,
                                        simu_real& sr, bool chk_safety);
+uint64_t compute_skb_load_bytes_relative_helper(uint64_t ctx, uint64_t offset,
+                                                uint64_t dst, uint64_t len,
+                                                uint64_t start_header,
+                                                prog_state& ps, simu_real& sr,
+                                                bool chk_safety);
 uint64_t compute_skb_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t src,
                                         uint64_t len, uint64_t flags,
                                         prog_state& ps, simu_real& sr,
@@ -77,6 +82,12 @@ z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
                                          z3::expr dst, z3::expr len,
                                          z3::expr out, smt_var& sv,
                                          unsigned int block, bool enable_addr_off);
+z3::expr predicate_skb_load_bytes_relative_helper(z3::expr ctx, z3::expr offset,
+                                                  z3::expr dst, z3::expr len,
+                                                  z3::expr start_header,
+                                                  z3::expr out, smt_var& sv,
+                                                  unsigned int block,
+                                                  bool enable_addr_off);
 z3::expr predicate_skb_store_bytes_helper(z3::expr ctx, z3::expr offset,
                                           z3::expr src, z3::expr len,
                                           z3::expr flags, z3::expr out,
@@ -96,6 +107,7 @@ static constexpr unsigned int TASK_COMM_LEN = 16;
 static constexpr unsigned int PROBE_READ_MODELED_LEN = 4;
 static constexpr unsigned int PROBE_READ_STR_MODELED_MAX_LEN = 16;
 static constexpr unsigned int SKB_LOAD_BYTES_MODELED_MAX_LEN = 16;
+static constexpr unsigned int SKB_LOAD_BYTES_RELATIVE_START_MAC = 0;
 static constexpr unsigned int SKB_STORE_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int XDP_LOAD_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int XDP_STORE_BYTES_MODELED_MAX_LEN = 16;
@@ -124,6 +136,10 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_skb_load_bytes:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
       return compute_skb_load_bytes_helper(r1, r2, r3, r4, ps, sr, chk_safety);
+    case BPF_FUNC_skb_load_bytes_relative:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
+      return compute_skb_load_bytes_relative_helper(r1, r2, r3, r4, r5, ps, sr,
+                                                    chk_safety);
     case BPF_FUNC_skb_store_bytes:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
       return compute_skb_store_bytes_helper(r1, r2, r3, r4, r5, ps, sr, chk_safety);
@@ -469,6 +485,17 @@ uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t d
   uint64_t real_addr_src = (uint64_t)&ps._mem._skb[offset];
   memcpy((uint8_t*)real_addr_dst, (uint8_t*)real_addr_src, len);
   return 0;
+}
+
+uint64_t compute_skb_load_bytes_relative_helper(uint64_t ctx, uint64_t offset,
+                                                uint64_t dst, uint64_t len,
+                                                uint64_t start_header,
+                                                prog_state& ps, simu_real& sr,
+                                                bool chk_safety) {
+  if (start_header != SKB_LOAD_BYTES_RELATIVE_START_MAC) {
+    throw string("unsupported bpf_skb_load_bytes_relative start_header; expected BPF_HDR_START_MAC");
+  }
+  return compute_skb_load_bytes_helper(ctx, offset, dst, len, ps, sr, chk_safety);
 }
 
 uint64_t compute_skb_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t src,
@@ -2157,6 +2184,9 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_skb_load_bytes) {
     return predicate_skb_load_bytes_helper(r1, r2, r3, r4, r0, sv, block, enable_addr_off);
+  } else if (func_id == BPF_FUNC_skb_load_bytes_relative) {
+    return predicate_skb_load_bytes_relative_helper(r1, r2, r3, r4, r5, r0, sv,
+                                                    block, enable_addr_off);
   } else if (func_id == BPF_FUNC_skb_store_bytes) {
     return predicate_skb_store_bytes_helper(r1, r2, r3, r4, r5, r0, sv, block,
                                             enable_addr_off, is_win);
@@ -2327,6 +2357,17 @@ z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
                           byte_is_copied, false, enable_addr_off);
   }
   return f;
+}
+
+z3::expr predicate_skb_load_bytes_relative_helper(z3::expr ctx, z3::expr offset,
+                                                  z3::expr dst, z3::expr len,
+                                                  z3::expr start_header,
+                                                  z3::expr out, smt_var& sv,
+                                                  unsigned int block,
+                                                  bool enable_addr_off) {
+  return (start_header == to_expr((uint64_t)SKB_LOAD_BYTES_RELATIVE_START_MAC)) &&
+         predicate_skb_load_bytes_helper(ctx, offset, dst, len, out, sv, block,
+                                         enable_addr_off);
 }
 
 z3::expr predicate_skb_store_bytes_helper(z3::expr ctx, z3::expr offset,

@@ -1649,6 +1649,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["skb_load_bytes_relative"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["skb_store_bytes"]["status"],
             "modeled-subset",
         )
@@ -1766,6 +1770,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported skb_load_bytes_relative ctx, offset, length, or start_header outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported skb_store_bytes ctx, offset, length, or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1865,6 +1873,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "skb_load_bytes_relative original-skb-ctx MAC-start bounded packet-copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "skb_store_bytes original-skb-ctx bounded packet-write equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1959,6 +1971,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_skb_load_bytes modified skb contexts, dynamic offsets or lengths, lengths outside 1..16 bytes, and out-of-modeled-packet ranges",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_skb_load_bytes_relative modified skb contexts, dynamic offsets or lengths, lengths outside 1..16 bytes, start_header values other than BPF_HDR_START_MAC, and out-of-modeled-packet ranges",
             result["known_gaps"],
         )
         self.assertIn(

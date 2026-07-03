@@ -50,8 +50,9 @@ modern ktime helpers, pid/tgid, uid/gid, CPU, NUMA, cgroup id, and current-task
 helpers, `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, and
 `get_attach_cookie` original-context lookups,
-`skb_load_bytes` bounded packet copies, `skb_store_bytes` bounded packet writes,
-`xdp_load_bytes` bounded packet copies, `xdp_store_bytes` bounded packet writes,
+`skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
+`skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet copies,
+`xdp_store_bytes` bounded packet writes,
 `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0 lookups,
 `get_current_comm` static 1..16-byte buffer writes, bounded `probe_read`,
 `probe_read_user`, `probe_read_kernel`, and `copy_from_user` copies over

@@ -142,6 +142,9 @@ The current modeled helper set is:
   into modeled destination memory;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
   packet offsets, and statically visible 1..16-byte in-packet copies;
+- `bpf_skb_load_bytes_relative` for original skb context arguments,
+  `BPF_HDR_START_MAC`, statically visible packet offsets, and statically
+  visible 1..16-byte in-packet copies;
 - `bpf_skb_store_bytes` for original skb context arguments, statically visible
   packet offsets, statically visible 1..16-byte in-packet writes from modeled
   source memory, and flags 0;
@@ -240,6 +243,16 @@ copied range to fit within the modeled packet size. The SMT model copies bytes
 from the packet input into the `R3` destination buffer and returns 0. Modified
 skb contexts, dynamic offsets or lengths, larger copies, and ranges outside the
 modeled packet remain unsupported and must return `UNKNOWN`.
+
+`bpf_skb_load_bytes_relative` is modeled as a success-only packet copy helper
+for the original skb context argument and `BPF_HDR_START_MAC`. The raw loader
+requires `R2` packet offset, `R4` length, and `R5` start header to be
+statically visible, the length to be 1..16 bytes, the start header to be
+`BPF_HDR_START_MAC`, and the copied range to fit within the modeled packet
+size. The SMT model then uses the same modeled skb packet bytes as
+`bpf_skb_load_bytes`. `BPF_HDR_START_NET`, modified skb contexts, dynamic
+offsets or lengths, larger copies, and ranges outside the modeled packet remain
+unsupported and must return `UNKNOWN`.
 
 `bpf_skb_store_bytes` is modeled as a success-only packet write helper for the
 original skb context argument. The raw loader requires `R2` packet offset, `R4`

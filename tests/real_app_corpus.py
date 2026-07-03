@@ -187,6 +187,13 @@ CASES = [
         section="classifier",
     ),
     CorpusCase(
+        name="tc_skb_load_bytes_relative_equivalent",
+        old_source="tc_skb_load_bytes_relative_old.c",
+        new_source="tc_skb_load_bytes_relative_new.c",
+        expected="PASS",
+        section="classifier",
+    ),
+    CorpusCase(
         name="tc_skb_store_bytes_equivalent",
         old_source="tc_skb_store_bytes_old.c",
         new_source="tc_skb_store_bytes_new.c",

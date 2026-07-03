@@ -61,6 +61,7 @@ extraction rather than silently modeled as ordinary maps.
 | `copy_from_user` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `skb_load_bytes_relative` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_store_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `xdp_load_bytes` | Modeled subset | raw smoke, XDP real-app corpus |
 | `xdp_store_bytes` | Modeled subset | raw smoke, XDP real-app corpus |
@@ -123,6 +124,11 @@ visible packet offsets and 1..16-byte lengths that stay within the modeled
 packet. The helper copies packet bytes into the destination buffer and returns
 0; modified skb contexts, dynamic arguments, larger copies, and out-of-range
 packet copies remain unsupported and return `UNKNOWN`.
+`skb_load_bytes_relative` is modeled for original skb context arguments with
+`BPF_HDR_START_MAC`, statically visible packet offsets, and 1..16-byte lengths
+that stay within the modeled packet. Other `start_header` values, modified skb
+contexts, dynamic arguments, larger copies, and out-of-range packet copies
+remain unsupported and return `UNKNOWN`.
 `skb_store_bytes` is modeled for original skb context arguments with statically
 visible packet offsets, 1..16-byte lengths that stay within the modeled packet,
 modeled source pointers, and flags 0. The helper writes packet bytes and

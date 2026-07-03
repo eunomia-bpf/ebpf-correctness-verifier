@@ -167,6 +167,8 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t copy_from_user_modeled_len = 4;
   static constexpr uint64_t probe_read_str_max_len = 16;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
+  static constexpr uint64_t skb_load_bytes_relative_max_len = 16;
+  static constexpr uint64_t skb_load_bytes_relative_start_mac = 0;
   static constexpr uint64_t skb_store_bytes_max_len = 16;
   static constexpr uint64_t xdp_load_bytes_max_len = 16;
   static constexpr uint64_t xdp_store_bytes_max_len = 16;
@@ -248,6 +250,26 @@ void validate_bounded_memory_helpers(inst* program, int length) {
               const_val[2] > UINT64_MAX - const_val[4] ||
               const_val[2] + const_val[4] > mem_t::_layout._skb_max_sz) {
             throw string("unsupported bpf_skb_load_bytes range; expected in-packet constant range");
+          }
+        } else if (bpf_helper_is_skb_load_bytes_relative(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_skb_load_bytes_relative ctx; expected original context argument");
+          }
+          if (!has_const[2]) {
+            throw string("unsupported bpf_skb_load_bytes_relative offset; expected constant offset");
+          }
+          if (!has_const[4] || const_val[4] == 0 ||
+              const_val[4] > skb_load_bytes_relative_max_len) {
+            throw string("unsupported bpf_skb_load_bytes_relative len; expected constant 1..16");
+          }
+          if (!has_const[5] ||
+              const_val[5] != skb_load_bytes_relative_start_mac) {
+            throw string("unsupported bpf_skb_load_bytes_relative start_header; expected BPF_HDR_START_MAC");
+          }
+          if (mem_t::_layout._skb_max_sz == 0 ||
+              const_val[2] > UINT64_MAX - const_val[4] ||
+              const_val[2] + const_val[4] > mem_t::_layout._skb_max_sz) {
+            throw string("unsupported bpf_skb_load_bytes_relative range; expected in-packet constant range");
           }
         } else if (bpf_helper_is_skb_store_bytes(insn._imm)) {
           if (!has_original_ctx[1]) {

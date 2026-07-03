@@ -383,6 +383,10 @@ static inline bool bpf_helper_is_skb_load_bytes(int func_id) {
   return func_id == BPF_FUNC_skb_load_bytes;
 }
 
+static inline bool bpf_helper_is_skb_load_bytes_relative(int func_id) {
+  return func_id == BPF_FUNC_skb_load_bytes_relative;
+}
+
 static inline bool bpf_helper_is_skb_store_bytes(int func_id) {
   return func_id == BPF_FUNC_skb_store_bytes;
 }

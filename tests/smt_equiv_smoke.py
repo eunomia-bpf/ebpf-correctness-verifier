@@ -25,6 +25,7 @@ from ebpf_fixtures import (
     BPF_FUNC_PROBE_READ_USER,
     BPF_FUNC_PROBE_READ_USER_STR,
     BPF_FUNC_COPY_FROM_USER,
+    BPF_HDR_START_NET,
     cgroup_classid_mask,
     current_cgroup_id_mask,
     current_comm_first_byte_mask,
@@ -37,6 +38,7 @@ from ebpf_fixtures import (
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
+    skb_load_bytes_relative_first_byte_mask,
     skb_store_bytes_return_constant,
     skb_store_bytes_then_load_mask,
     xdp_load_bytes_first_byte_mask,
@@ -290,6 +292,11 @@ def main(argv: list[str]) -> int:
         skb_load_bytes_bad_ctx = tmp_path / "skb-load-bytes-bad-ctx.ins"
         skb_load_bytes_bad_size = tmp_path / "skb-load-bytes-bad-size.ins"
         skb_load_bytes_bad_offset = tmp_path / "skb-load-bytes-bad-offset.ins"
+        skb_load_bytes_relative_a = tmp_path / "skb-load-bytes-relative-a.ins"
+        skb_load_bytes_relative_b = tmp_path / "skb-load-bytes-relative-b.ins"
+        skb_load_bytes_relative_bad_start = (
+            tmp_path / "skb-load-bytes-relative-bad-start.ins"
+        )
         skb_store_bytes_a = tmp_path / "skb-store-bytes-a.ins"
         skb_store_bytes_b = tmp_path / "skb-store-bytes-b.ins"
         skb_store_bytes_diff = tmp_path / "skb-store-bytes-diff.ins"
@@ -386,6 +393,17 @@ def main(argv: list[str]) -> int:
         skb_load_bytes_bad_size.write_bytes(skb_load_bytes_first_byte_mask(7, size=32))
         skb_load_bytes_bad_offset.write_bytes(
             skb_load_bytes_first_byte_mask(7, offset=16, size=1)
+        )
+        skb_load_bytes_relative_a.write_bytes(
+            skb_load_bytes_relative_first_byte_mask(7)
+        )
+        skb_load_bytes_relative_b.write_bytes(
+            skb_load_bytes_relative_first_byte_mask(7)
+        )
+        skb_load_bytes_relative_bad_start.write_bytes(
+            skb_load_bytes_relative_first_byte_mask(
+                7, start_header=BPF_HDR_START_NET
+            )
         )
         skb_store_bytes_a.write_bytes(skb_store_bytes_then_load_mask(7, store_value=0x11))
         skb_store_bytes_b.write_bytes(skb_store_bytes_then_load_mask(7, store_value=0x11))
@@ -928,6 +946,31 @@ def main(argv: list[str]) -> int:
                 "unsupported bpf_skb_load_bytes" in payload["reason"]
                 or "unsupported BPF_FUNC_skb_load_bytes" in payload["reason"]
             ), payload
+
+        code, payload, stderr = run_case(
+            tool, skb_load_bytes_relative_a, skb_load_bytes_relative_b, maps, skb_desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, skb_load_bytes_relative_a, ret1, maps, skb_desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool,
+            skb_load_bytes_relative_bad_start,
+            skb_load_bytes_relative_bad_start,
+            maps,
+            skb_desc,
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_skb_load_bytes_relative start_header" in payload[
+            "reason"
+        ], payload
 
         code, payload, stderr = run_case(
             tool, skb_store_bytes_a, skb_store_bytes_b, maps, skb_desc
