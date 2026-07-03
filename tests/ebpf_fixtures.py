@@ -67,6 +67,8 @@ BPF_FUNC_KTIME_GET_COARSE_NS = 160
 BPF_FUNC_GET_FUNC_IP = 173
 BPF_FUNC_GET_ATTACH_COOKIE = 174
 BPF_FUNC_XDP_GET_BUFF_LEN = 188
+BPF_FUNC_XDP_LOAD_BYTES = 189
+BPF_FUNC_XDP_STORE_BYTES = 190
 BPF_FUNC_MAP_LOOKUP_PERCPU_ELEM = 195
 BPF_FUNC_KTIME_GET_TAI_NS = 208
 
@@ -477,6 +479,88 @@ def skb_store_bytes_return_constant(
             raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
             raw_insn(BPF_ALU64_MOV_K, dst=5, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_STORE_BYTES),
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=ret),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def xdp_load_bytes_first_byte_mask(
+    mask: int,
+    offset: int = 0,
+    size: int = 4,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_XDP_LOAD_BYTES),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def xdp_store_bytes_then_load_mask(
+    mask: int,
+    store_value: int = 0x11,
+    offset: int = 0,
+    size: int = 1,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=store_value),
+            raw_insn(BPF_STX_MEM_B, dst=10, src=0, off=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_XDP_STORE_BYTES),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=1),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_XDP_LOAD_BYTES),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def xdp_store_bytes_return_constant(
+    store_value: int = 0x11,
+    ret: int = 0,
+    offset: int = 0,
+    size: int = 1,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=store_value),
+            raw_insn(BPF_STX_MEM_B, dst=10, src=0, off=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_XDP_STORE_BYTES),
             raw_insn(BPF_ALU64_MOV_K, dst=0, imm=ret),
             raw_insn(BPF_EXIT),
         ]

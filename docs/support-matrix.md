@@ -61,6 +61,8 @@ extraction rather than silently modeled as ordinary maps.
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_store_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `xdp_load_bytes` | Modeled subset | raw smoke, XDP real-app corpus |
+| `xdp_store_bytes` | Modeled subset | raw smoke, XDP real-app corpus |
 | `get_numa_node_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_current_cgroup_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -121,6 +123,16 @@ modeled source pointers, and flags 0. The helper writes packet bytes and
 returns 0; modified skb contexts, dynamic arguments, nonzero flags, larger or
 out-of-range writes, and skb metadata/checksum side effects remain unsupported
 and return `UNKNOWN`.
+`xdp_load_bytes` is modeled for original XDP context arguments with statically
+visible packet offsets and 1..16-byte lengths that stay within the modeled
+packet. The helper copies packet bytes into the destination buffer and returns
+0; modified XDP contexts, dynamic arguments, larger copies, and out-of-range
+packet copies remain unsupported and return `UNKNOWN`.
+`xdp_store_bytes` is modeled for original XDP context arguments with statically
+visible packet offsets, 1..16-byte lengths that stay within the modeled packet,
+and modeled source pointers. The helper writes packet bytes and returns 0;
+modified XDP contexts, dynamic arguments, larger or out-of-range writes, and
+source pointers outside modeled memory remain unsupported and return `UNKNOWN`.
 
 Unsupported helper calls must not be abstracted as unconstrained success. The
 SMT wrapper reports them as `UNKNOWN` so callers can route those programs to a

@@ -167,6 +167,8 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t probe_read_str_max_len = 16;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
   static constexpr uint64_t skb_store_bytes_max_len = 16;
+  static constexpr uint64_t xdp_load_bytes_max_len = 16;
+  static constexpr uint64_t xdp_store_bytes_max_len = 16;
   static constexpr uint64_t map_update_max_supported_flag = 2;
   bool has_const[NUM_REGS] = {};
   uint64_t const_val[NUM_REGS] = {};
@@ -260,6 +262,38 @@ void validate_bounded_memory_helpers(inst* program, int length) {
               const_val[2] > UINT64_MAX - const_val[4] ||
               const_val[2] + const_val[4] > mem_t::_layout._skb_max_sz) {
             throw string("unsupported bpf_skb_store_bytes range; expected in-packet constant range");
+          }
+        } else if (bpf_helper_is_xdp_load_bytes(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_xdp_load_bytes ctx; expected original context argument");
+          }
+          if (!has_const[2]) {
+            throw string("unsupported bpf_xdp_load_bytes offset; expected constant offset");
+          }
+          if (!has_const[4] || const_val[4] == 0 ||
+              const_val[4] > xdp_load_bytes_max_len) {
+            throw string("unsupported bpf_xdp_load_bytes len; expected constant 1..16");
+          }
+          if (mem_t::_layout._pkt_sz == 0 ||
+              const_val[2] > UINT64_MAX - const_val[4] ||
+              const_val[2] + const_val[4] > mem_t::_layout._pkt_sz) {
+            throw string("unsupported bpf_xdp_load_bytes range; expected in-packet constant range");
+          }
+        } else if (bpf_helper_is_xdp_store_bytes(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_xdp_store_bytes ctx; expected original context argument");
+          }
+          if (!has_const[2]) {
+            throw string("unsupported bpf_xdp_store_bytes offset; expected constant offset");
+          }
+          if (!has_const[4] || const_val[4] == 0 ||
+              const_val[4] > xdp_store_bytes_max_len) {
+            throw string("unsupported bpf_xdp_store_bytes len; expected constant 1..16");
+          }
+          if (mem_t::_layout._pkt_sz == 0 ||
+              const_val[2] > UINT64_MAX - const_val[4] ||
+              const_val[2] + const_val[4] > mem_t::_layout._pkt_sz) {
+            throw string("unsupported bpf_xdp_store_bytes range; expected in-packet constant range");
           }
         } else if (insn._imm == BPF_FUNC_map_lookup_percpu_elem) {
           if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||

@@ -161,6 +161,18 @@ CASES = [
         expected="PASS",
     ),
     CorpusCase(
+        name="xdp_load_bytes_equivalent",
+        old_source="xdp_load_bytes_old.c",
+        new_source="xdp_load_bytes_new.c",
+        expected="PASS",
+    ),
+    CorpusCase(
+        name="xdp_store_bytes_equivalent",
+        old_source="xdp_store_bytes_old.c",
+        new_source="xdp_store_bytes_new.c",
+        expected="PASS",
+    ),
+    CorpusCase(
         name="tc_hash_recalc_equivalent",
         old_source="tc_hash_recalc_old.c",
         new_source="tc_hash_recalc_new.c",

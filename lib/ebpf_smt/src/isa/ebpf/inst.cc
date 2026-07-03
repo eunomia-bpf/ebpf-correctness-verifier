@@ -297,6 +297,8 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_func_ip)
       MAPPER(get_attach_cookie)
       MAPPER(xdp_get_buff_len)
+      MAPPER(xdp_load_bytes)
+      MAPPER(xdp_store_bytes)
       MAPPER(ktime_get_tai_ns)
       MAPPER(tail_call)
       MAPPER(redirect)
@@ -1147,6 +1149,8 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_func_ip: regs = {1}; return;
         case BPF_FUNC_get_attach_cookie: regs = {1}; return;
         case BPF_FUNC_xdp_get_buff_len: regs = {1}; return;
+        case BPF_FUNC_xdp_load_bytes: regs = {1, 2, 3, 4}; return;
+        case BPF_FUNC_xdp_store_bytes: regs = {1, 2, 3, 4}; return;
         case BPF_FUNC_ktime_get_tai_ns: return;
         case BPF_FUNC_tail_call: regs = {1, 2, 3}; return;
         case BPF_FUNC_redirect: regs = {1, 2}; return;
@@ -1223,6 +1227,8 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_get_current_comm: mem_access_regs = {1}; return;
       case BPF_FUNC_skb_store_bytes: mem_access_regs = {3}; return;
       case BPF_FUNC_skb_load_bytes: mem_access_regs = {3}; return;
+      case BPF_FUNC_xdp_load_bytes: mem_access_regs = {3}; return;
+      case BPF_FUNC_xdp_store_bytes: mem_access_regs = {3}; return;
       case BPF_FUNC_probe_read_user: mem_access_regs = {1, 3}; return;
       case BPF_FUNC_probe_read_kernel: mem_access_regs = {1, 3}; return;
       case BPF_FUNC_probe_read_user_str: mem_access_regs = {1}; return;

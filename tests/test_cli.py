@@ -1650,6 +1650,14 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["xdp_load_bytes"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["xdp_store_bytes"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_socket_cookie"]["status"],
             "modeled-subset",
         )
@@ -1759,6 +1767,14 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported xdp_load_bytes ctx, offset, or length outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported xdp_store_bytes ctx, offset, or length outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported TC/skb metadata helper ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1846,6 +1862,14 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "xdp_load_bytes original-XDP-ctx bounded packet-copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "xdp_store_bytes original-XDP-ctx bounded packet-write equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "TC/skb metadata helper original-skb-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1924,6 +1948,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_skb_store_bytes modified skb contexts, dynamic offsets or lengths, lengths outside 1..16 bytes, nonzero flags, out-of-modeled-packet ranges, source pointers outside modeled memory, and skb metadata/checksum side effects",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_xdp_load_bytes modified XDP contexts, dynamic offsets or lengths, lengths outside 1..16 bytes, and out-of-modeled-packet ranges",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_xdp_store_bytes modified XDP contexts, dynamic offsets or lengths, lengths outside 1..16 bytes, out-of-modeled-packet ranges, and source pointers outside modeled memory",
             result["known_gaps"],
         )
         self.assertIn(

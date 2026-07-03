@@ -39,6 +39,12 @@ uint64_t compute_skb_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t 
                                         uint64_t len, uint64_t flags,
                                         prog_state& ps, simu_real& sr,
                                         bool chk_safety);
+uint64_t compute_xdp_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
+                                       uint64_t len, prog_state& ps,
+                                       simu_real& sr, bool chk_safety);
+uint64_t compute_xdp_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t src,
+                                        uint64_t len, prog_state& ps,
+                                        simu_real& sr, bool chk_safety);
 int reg_ptr_type_2_mem_table_type(int reg_type);
 int mem_table_type_2_reg_ptr_type(int mem_table_type);
 z3::expr smt_array_mem_set_same_input(smt_var& sv1, smt_var& sv2, int mem_sz, int mem_table_type, int map_id = -1);
@@ -76,12 +82,23 @@ z3::expr predicate_skb_store_bytes_helper(z3::expr ctx, z3::expr offset,
                                           z3::expr flags, z3::expr out,
                                           smt_var& sv, unsigned int block,
                                           bool enable_addr_off, bool is_win);
+z3::expr predicate_xdp_load_bytes_helper(z3::expr ctx, z3::expr offset,
+                                         z3::expr dst, z3::expr len,
+                                         z3::expr out, smt_var& sv,
+                                         unsigned int block, bool enable_addr_off);
+z3::expr predicate_xdp_store_bytes_helper(z3::expr ctx, z3::expr offset,
+                                          z3::expr src, z3::expr len,
+                                          z3::expr out, smt_var& sv,
+                                          unsigned int block,
+                                          bool enable_addr_off, bool is_win);
 
 static constexpr unsigned int TASK_COMM_LEN = 16;
 static constexpr unsigned int PROBE_READ_MODELED_LEN = 4;
 static constexpr unsigned int PROBE_READ_STR_MODELED_MAX_LEN = 16;
 static constexpr unsigned int SKB_LOAD_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int SKB_STORE_BYTES_MODELED_MAX_LEN = 16;
+static constexpr unsigned int XDP_LOAD_BYTES_MODELED_MAX_LEN = 16;
+static constexpr unsigned int XDP_STORE_BYTES_MODELED_MAX_LEN = 16;
 
 uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t r3,
                                  uint64_t r4, uint64_t r5, simu_real& sr, prog_state& ps) {
@@ -109,6 +126,12 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_skb_store_bytes:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
       return compute_skb_store_bytes_helper(r1, r2, r3, r4, r5, ps, sr, chk_safety);
+    case BPF_FUNC_xdp_load_bytes:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
+      return compute_xdp_load_bytes_helper(r1, r2, r3, r4, ps, sr, chk_safety);
+    case BPF_FUNC_xdp_store_bytes:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
+      return compute_xdp_store_bytes_helper(r1, r2, r3, r4, ps, sr, chk_safety);
     case BPF_FUNC_get_current_ancestor_cgroup_id:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_current_ancestor_cgroup_id_helper(r1, ps);
@@ -475,6 +498,54 @@ uint64_t compute_skb_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t 
   return 0;
 }
 
+uint64_t compute_xdp_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
+                                       uint64_t len, prog_state& ps,
+                                       simu_real& sr, bool chk_safety) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_xdp_load_bytes ctx; expected original context argument");
+  }
+  if ((len == 0) || (len > XDP_LOAD_BYTES_MODELED_MAX_LEN)) {
+    throw string("unsupported bpf_xdp_load_bytes len: " + to_string(len));
+  }
+  if ((mem_t::_layout._pkt_sz == 0) ||
+      (offset > UINT64_MAX - len) ||
+      (offset + len > mem_t::_layout._pkt_sz)) {
+    throw string("unsupported bpf_xdp_load_bytes range");
+  }
+
+  uint64_t real_addr_dst = get_real_addr_by_simu(dst, ps._mem, sr, ps.get_reg_type(3), len);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_dst, len, chk_safety, false, stack_aligned_chk);
+
+  uint64_t real_addr_src = (uint64_t)&ps._mem._pkt[offset];
+  memcpy((uint8_t*)real_addr_dst, (uint8_t*)real_addr_src, len);
+  return 0;
+}
+
+uint64_t compute_xdp_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t src,
+                                        uint64_t len, prog_state& ps,
+                                        simu_real& sr, bool chk_safety) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_xdp_store_bytes ctx; expected original context argument");
+  }
+  if ((len == 0) || (len > XDP_STORE_BYTES_MODELED_MAX_LEN)) {
+    throw string("unsupported bpf_xdp_store_bytes len: " + to_string(len));
+  }
+  if ((mem_t::_layout._pkt_sz == 0) ||
+      (offset > UINT64_MAX - len) ||
+      (offset + len > mem_t::_layout._pkt_sz)) {
+    throw string("unsupported bpf_xdp_store_bytes range");
+  }
+
+  uint64_t real_addr_src = get_real_addr_by_simu(src, ps._mem, sr, ps.get_reg_type(3), len);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_src, len, chk_safety, true, stack_aligned_chk);
+
+  uint64_t real_addr_dst = (uint64_t)&ps._mem._pkt[offset];
+  memcpy((uint8_t*)real_addr_dst, (uint8_t*)real_addr_src, len);
+  return 0;
+}
+
 z3::expr predicate_ldmapid(z3::expr map_id, z3::expr out, smt_var& sv, unsigned int block) {
   z3::expr path_cond = sv.mem_var.get_block_path_cond(block);
   sv.add_expr_map_id(out, map_id, path_cond);
@@ -764,6 +835,51 @@ z3::expr predicate_ldskb_byte_cond(z3::expr off, smt_var& sv, z3::expr out,
 
 z3::expr predicate_ldskb_byte(z3::expr off, smt_var& sv, z3::expr out, unsigned int block = 0) {
   return predicate_ldskb_byte_cond(off, sv, out, Z3_true, block);
+}
+
+// out == packet payload[off], out: bv8
+z3::expr predicate_ldpkt_data_byte_cond(z3::expr off, smt_var& sv, z3::expr out,
+                                        z3::expr cond, unsigned int block = 0) {
+  z3::expr f = Z3_true;
+  int pkt_sz = mem_t::_layout._pkt_sz;
+  if (pkt_sz == 0) return Z3_false;
+  z3::expr active_cond = sv.mem_var.get_block_path_cond(block) && cond;
+  z3::expr recorded_off = z3::ite(active_cond, off, to_expr((uint64_t)0));
+  f = f && z3::implies(active_cond, ugt(to_expr((uint64_t)pkt_sz), off));
+  int table_id = sv.mem_var.get_mem_table_id(MEM_TABLE_pkt);
+  smt_wt& wt = sv.mem_var._mem_tables[table_id]._wt;
+  z3::expr found_in_wt = Z3_false;
+  for (int i = wt.addr.size() - 1; i >= 0; i--) {
+    int is_pc_match = sv.pgm_dag.is_b_on_root2a_path(block, wt.block[i]);
+    if (is_pc_match == INT_false) continue;
+    z3::expr f_same = active_cond && (off == wt.addr[i]) && wt.is_valid[i];
+    f = f && z3::implies((!found_in_wt) && f_same, out == wt.val[i]);
+    found_in_wt = found_in_wt || f_same;
+  }
+  smt_wt& urt = sv.mem_var._mem_tables[table_id]._urt;
+  z3::expr read_from_input = active_cond && (!found_in_wt);
+  f = f && z3::implies(read_from_input, urt_element_constrain(off, out, urt));
+  z3::expr is_valid = sv.update_is_valid();
+  f = f && (is_valid == read_from_input);
+  urt.add(block, is_valid, recorded_off, out);
+  return f;
+}
+
+// packet payload[off] = in, in: bv8
+z3::expr predicate_stpkt_data_byte_cond(z3::expr in, z3::expr off, smt_var& sv,
+                                        z3::expr cond, unsigned int block = 0) {
+  z3::expr f = Z3_true;
+  int pkt_sz = mem_t::_layout._pkt_sz;
+  if (pkt_sz == 0) return Z3_false;
+  z3::expr active_cond = sv.mem_var.get_block_path_cond(block) && cond;
+  z3::expr recorded_off = z3::ite(active_cond, off, to_expr((uint64_t)0));
+  f = f && z3::implies(active_cond, ugt(to_expr((uint64_t)pkt_sz), off));
+  int table_id = sv.mem_var.get_mem_table_id(MEM_TABLE_pkt);
+  z3::expr is_valid = sv.update_is_valid();
+  f = f && (is_valid == active_cond);
+  sv.mem_var.add_in_mem_table_wt(table_id, block, is_valid, recorded_off,
+                                 in.extract(7, 0));
+  return f;
 }
 
 // out == skb payload[off], out: bv8
@@ -2041,6 +2157,12 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (func_id == BPF_FUNC_skb_store_bytes) {
     return predicate_skb_store_bytes_helper(r1, r2, r3, r4, r5, r0, sv, block,
                                             enable_addr_off, is_win);
+  } else if (func_id == BPF_FUNC_xdp_load_bytes) {
+    return predicate_xdp_load_bytes_helper(r1, r2, r3, r4, r0, sv, block,
+                                           enable_addr_off);
+  } else if (func_id == BPF_FUNC_xdp_store_bytes) {
+    return predicate_xdp_store_bytes_helper(r1, r2, r3, r4, r0, sv, block,
+                                            enable_addr_off, is_win);
   } else if (func_id == BPF_FUNC_get_current_ancestor_cgroup_id) {
     return predicate_current_ancestor_cgroup_id_helper(r1, r0, sv);
   } else if (func_id == BPF_FUNC_skb_ancestor_cgroup_id) {
@@ -2234,6 +2356,76 @@ z3::expr predicate_skb_store_bytes_helper(z3::expr ctx, z3::expr offset,
     f = f && predicate_ld_byte(src, to_expr((uint64_t)i), sv, byte, block,
                                byte_is_written, enable_addr_off, is_win) &&
         predicate_stskb_data_byte_cond(byte, offset + to_expr((uint64_t)i), sv,
+                                       byte_is_written, block);
+  }
+  return f;
+}
+
+z3::expr predicate_xdp_load_bytes_helper(z3::expr ctx, z3::expr offset,
+                                         z3::expr dst, z3::expr len,
+                                         z3::expr out, smt_var& sv,
+                                         unsigned int block,
+                                         bool enable_addr_off) {
+  if (mem_t::_layout._pkt_sz == 0) {
+    return Z3_false;
+  }
+
+  z3::expr allowed_len = Z3_false;
+  for (unsigned int modeled_len = 1; modeled_len <= XDP_LOAD_BYTES_MODELED_MAX_LEN;
+       modeled_len++) {
+    allowed_len = allowed_len || (len == to_expr((uint64_t)modeled_len));
+  }
+  z3::expr last_offset = offset + len - to_expr((uint64_t)1);
+  z3::expr in_range = uge(last_offset, offset) &&
+      ugt(to_expr((uint64_t)mem_t::_layout._pkt_sz), last_offset);
+  z3::expr f = (ctx == smt_input::reg_expr(1)) && (out == to_expr((int64_t)0)) &&
+               allowed_len && in_range;
+
+  for (unsigned int i = 0; i < XDP_LOAD_BYTES_MODELED_MAX_LEN; i++) {
+    z3::expr byte = sv.new_var(8);
+    z3::expr byte_is_copied = Z3_false;
+    for (unsigned int modeled_len = i + 1; modeled_len <= XDP_LOAD_BYTES_MODELED_MAX_LEN;
+         modeled_len++) {
+      byte_is_copied = byte_is_copied || (len == to_expr((uint64_t)modeled_len));
+    }
+    f = f && predicate_ldpkt_data_byte_cond(offset + to_expr((uint64_t)i), sv, byte,
+                                            byte_is_copied, block) &&
+        predicate_st_byte(byte, dst, to_expr((uint64_t)i), sv, block,
+                          byte_is_copied, false, enable_addr_off);
+  }
+  return f;
+}
+
+z3::expr predicate_xdp_store_bytes_helper(z3::expr ctx, z3::expr offset,
+                                          z3::expr src, z3::expr len,
+                                          z3::expr out, smt_var& sv,
+                                          unsigned int block,
+                                          bool enable_addr_off, bool is_win) {
+  if (mem_t::_layout._pkt_sz == 0) {
+    return Z3_false;
+  }
+
+  z3::expr allowed_len = Z3_false;
+  for (unsigned int modeled_len = 1; modeled_len <= XDP_STORE_BYTES_MODELED_MAX_LEN;
+       modeled_len++) {
+    allowed_len = allowed_len || (len == to_expr((uint64_t)modeled_len));
+  }
+  z3::expr last_offset = offset + len - to_expr((uint64_t)1);
+  z3::expr in_range = uge(last_offset, offset) &&
+      ugt(to_expr((uint64_t)mem_t::_layout._pkt_sz), last_offset);
+  z3::expr f = (ctx == smt_input::reg_expr(1)) && (out == to_expr((int64_t)0)) &&
+               allowed_len && in_range;
+
+  for (unsigned int i = 0; i < XDP_STORE_BYTES_MODELED_MAX_LEN; i++) {
+    z3::expr byte = sv.new_var(8);
+    z3::expr byte_is_written = Z3_false;
+    for (unsigned int modeled_len = i + 1; modeled_len <= XDP_STORE_BYTES_MODELED_MAX_LEN;
+         modeled_len++) {
+      byte_is_written = byte_is_written || (len == to_expr((uint64_t)modeled_len));
+    }
+    f = f && predicate_ld_byte(src, to_expr((uint64_t)i), sv, byte, block,
+                               byte_is_written, enable_addr_off, is_win) &&
+        predicate_stpkt_data_byte_cond(byte, offset + to_expr((uint64_t)i), sv,
                                        byte_is_written, block);
   }
   return f;
