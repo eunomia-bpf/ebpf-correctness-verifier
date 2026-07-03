@@ -401,6 +401,10 @@ static inline bool bpf_helper_is_get_stackid(int func_id) {
   return func_id == BPF_FUNC_get_stackid;
 }
 
+static inline bool bpf_helper_is_ringbuf_query(int func_id) {
+  return func_id == BPF_FUNC_ringbuf_query;
+}
+
 static inline bool bpf_helper_is_csum_diff(int func_id) {
   return func_id == BPF_FUNC_csum_diff;
 }
@@ -445,6 +449,9 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
     return 8;
   }
   if (bpf_helper_is_get_stackid(func_id)) {
+    return 2;
+  }
+  if (bpf_helper_is_ringbuf_query(func_id)) {
     return 2;
   }
   if (bpf_helper_returns_symbolic_u32(func_id)) {
@@ -496,6 +503,14 @@ enum bpf_map_type {
   BPF_MAP_TYPE_SK_STORAGE,
   BPF_MAP_TYPE_DEVMAP_HASH,
   BPF_MAP_TYPE_STRUCT_OPS,
+  BPF_MAP_TYPE_RINGBUF,
+};
+
+enum {
+  BPF_RB_AVAIL_DATA = 0,
+  BPF_RB_RING_SIZE = 1,
+  BPF_RB_CONS_POS = 2,
+  BPF_RB_PROD_POS = 3,
 };
 
 static inline bool bpf_map_type_is_percpu(int map_type) {

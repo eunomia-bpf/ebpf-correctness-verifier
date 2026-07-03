@@ -47,6 +47,7 @@ def synthetic_btf_map_section(
     key_size: int = 4,
     value_size: int = 1,
     max_entries: int = 32,
+    include_key_value: bool = True,
 ) -> bytes:
     strings = bytearray(b"\x00")
 
@@ -89,15 +90,19 @@ def synthetic_btf_map_section(
     # 8: value integer with requested size, 9: ptr to value
     add_type(names["u8"], 1, value_size, struct.pack("<I", 0))
     add_type(0, 2, 8)
-    members = b"".join(
-        [
-            struct.pack("<III", names["type"], 3, 0),
-            struct.pack("<III", names["max_entries"], 5, 64),
-            struct.pack("<III", names["key"], 7, 128),
-            struct.pack("<III", names["value"], 9, 192),
-        ]
-    )
-    add_type(names["map"], 4, 32, members, vlen=4)
+    member_entries = [
+        struct.pack("<III", names["type"], 3, 0),
+        struct.pack("<III", names["max_entries"], 5, 64),
+    ]
+    if include_key_value:
+        member_entries.extend(
+            [
+                struct.pack("<III", names["key"], 7, 128),
+                struct.pack("<III", names["value"], 9, 192),
+            ]
+        )
+    members = b"".join(member_entries)
+    add_type(names["map"], 4, 32, members, vlen=len(member_entries))
     # 11: VAR counters -> struct, 12: DATASEC .maps
     add_type(names["counters"], 14, 10, struct.pack("<I", 1))
     add_type(names[".maps"], 15, 0, struct.pack("<III", 11, 0, 32), vlen=1)
@@ -432,6 +437,46 @@ class CliTests(unittest.TestCase):
                         )
                     ],
                 )
+
+    def test_map_parsers_accept_ringbuf_metadata_only_maps(self) -> None:
+        legacy_maps = cli_mod.parse_legacy_map_section(
+            legacy_map_def(map_type=27, key_size=0, value_size=0, max_entries=4096)
+        )
+        self.assertEqual(
+            legacy_maps,
+            [
+                cli_mod.SMTMapSpec(
+                    map_type=27, key_size=0, value_size=0, max_entries=4096
+                )
+            ],
+        )
+
+        btf_maps = cli_mod.parse_btf_map_specs(
+            synthetic_btf_map_section(
+                map_type=27,
+                max_entries=4096,
+                include_key_value=False,
+            )
+        )
+        self.assertEqual(
+            btf_maps,
+            [
+                cli_mod.SMTMapSpec(
+                    map_type=27, key_size=0, value_size=0, max_entries=4096
+                )
+            ],
+        )
+
+    def test_map_parsers_still_require_key_value_for_key_value_maps(self) -> None:
+        with self.assertRaisesRegex(ValueError, "zero fields"):
+            cli_mod.parse_legacy_map_section(
+                legacy_map_def(map_type=1, key_size=0, value_size=8, max_entries=16)
+            )
+
+        with self.assertRaisesRegex(ValueError, "missing required attributes"):
+            cli_mod.parse_btf_map_specs(
+                synthetic_btf_map_section(map_type=1, include_key_value=False)
+            )
 
     def test_legacy_map_parser_rejects_unsupported_map_type(self) -> None:
         with self.assertRaisesRegex(
@@ -1640,6 +1685,9 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["ringbuf_query"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
             result["modeled_helpers"]["csum_diff"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1743,6 +1791,7 @@ class CliTests(unittest.TestCase):
                 "BPF_MAP_TYPE_STACK_TRACE",
                 "BPF_MAP_TYPE_LRU_HASH",
                 "BPF_MAP_TYPE_LRU_PERCPU_HASH",
+                "BPF_MAP_TYPE_RINGBUF",
             ],
         )
         self.assertIn(
@@ -1757,8 +1806,18 @@ class CliTests(unittest.TestCase):
                 "BPF_MAP_TYPE_LRU_HASH"
             ],
         )
+        self.assertIn(
+            "metadata-only",
+            result["modeled_maps"]["legacy_bpf_map_def"]["semantics"][
+                "BPF_MAP_TYPE_RINGBUF"
+            ],
+        )
         self.assertEqual(
             result["modeled_maps"]["btf_defined_maps"]["status"], "modeled-subset"
+        )
+        self.assertIn(
+            "BPF_MAP_TYPE_RINGBUF",
+            result["modeled_maps"]["btf_defined_maps"]["map_types"],
         )
         self.assertEqual(result["test_gates"]["real_app_corpus"], "make test-corpus")
         self.assertEqual(result["test_gates"]["python_coverage"], "make test-python-coverage")
@@ -1775,7 +1834,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, and stack-trace maps used by get_stackid",
+            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, and ringbuf maps used by ringbuf_query",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -1868,6 +1927,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "unsupported get_stackid ctx, map, or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported ringbuf_query map types or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2018,11 +2081,15 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "ringbuf_query ringbuf-map symbolic-snapshot equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "csum_diff zero-length seed identity and 4-byte modeled-memory diff equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, and stack-trace maps used by get_stackid",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, and ringbuf maps used by ringbuf_query",
             result["known_gaps"],
         )
         self.assertIn("CO-RE relocation modeling", result["known_gaps"])
@@ -2064,6 +2131,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_ringbuf_query flags outside BPF_RB_AVAIL_DATA/BPF_RB_RING_SIZE/BPF_RB_CONS_POS/BPF_RB_PROD_POS, exact snapshot values, producer/consumer ordering, and ringbuf output/reserve/submit/discard side effects",
             result["known_gaps"],
         )
         self.assertIn(

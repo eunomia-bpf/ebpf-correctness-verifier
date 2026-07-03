@@ -25,10 +25,15 @@ BPF_MAP_TYPE_STACK_TRACE = 7
 BPF_MAP_TYPE_LRU_HASH = 9
 BPF_MAP_TYPE_LRU_PERCPU_HASH = 10
 BPF_MAP_TYPE_QUEUE = 22
+BPF_MAP_TYPE_RINGBUF = 27
 
 BPF_ANY = 0
 BPF_NOEXIST = 1
 BPF_EXIST = 2
+BPF_RB_AVAIL_DATA = 0
+BPF_RB_RING_SIZE = 1
+BPF_RB_CONS_POS = 2
+BPF_RB_PROD_POS = 3
 
 BPF_FUNC_MAP_LOOKUP_ELEM = 1
 BPF_FUNC_MAP_UPDATE_ELEM = 2
@@ -67,6 +72,7 @@ BPF_FUNC_READ_BRANCH_RECORDS = 119
 BPF_FUNC_GET_NETNS_COOKIE = 122
 BPF_FUNC_GET_CURRENT_ANCESTOR_CGROUP_ID = 123
 BPF_FUNC_KTIME_GET_BOOT_NS = 125
+BPF_FUNC_RINGBUF_QUERY = 134
 BPF_FUNC_COPY_FROM_USER = 148
 BPF_FUNC_SKB_CGROUP_CLASSID = 151
 BPF_FUNC_GET_CURRENT_TASK_BTF = 158
@@ -494,6 +500,22 @@ def get_stackid_mask(
             load_map_id(dst=2, map_id=0),
             raw_insn(BPF_ALU64_MOV_K, dst=3, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_GET_STACKID),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def ringbuf_query_mask(
+    mask: int,
+    flags: int = BPF_RB_AVAIL_DATA,
+    map_id: int = 0,
+) -> bytes:
+    return b"".join(
+        [
+            load_map_id(dst=1, map_id=map_id),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_RINGBUF_QUERY),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),
         ]

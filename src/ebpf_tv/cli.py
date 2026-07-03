@@ -34,6 +34,7 @@ BPF_MAP_TYPE_PERCPU_ARRAY = 6
 BPF_MAP_TYPE_STACK_TRACE = 7
 BPF_MAP_TYPE_LRU_HASH = 9
 BPF_MAP_TYPE_LRU_PERCPU_HASH = 10
+BPF_MAP_TYPE_RINGBUF = 27
 BTF_MAGIC = 0xEB9F
 BTF_KIND_INT = 1
 BTF_KIND_PTR = 2
@@ -79,6 +80,7 @@ SUPPORTED_SMT_MAP_TYPES = {
     BPF_MAP_TYPE_STACK_TRACE: "BPF_MAP_TYPE_STACK_TRACE",
     BPF_MAP_TYPE_LRU_HASH: "BPF_MAP_TYPE_LRU_HASH",
     BPF_MAP_TYPE_LRU_PERCPU_HASH: "BPF_MAP_TYPE_LRU_PERCPU_HASH",
+    BPF_MAP_TYPE_RINGBUF: "BPF_MAP_TYPE_RINGBUF",
 }
 SMT_SECTION_PROGRAM_TYPE_PREFIXES = {
     "xdp": ("xdp", "xdp/", "xdp."),
@@ -155,6 +157,10 @@ def validate_supported_map_type(map_type: int, location: str) -> None:
         raise UnsupportedMapTypeError(
             f"{location} has unsupported map type {map_type}; supported map types: {supported}"
         )
+
+
+def map_type_allows_zero_key_value(map_type: int) -> bool:
+    return map_type == BPF_MAP_TYPE_RINGBUF
 
 
 def build_capabilities() -> dict[str, object]:
@@ -251,6 +257,7 @@ def build_capabilities() -> dict[str, object]:
                     "get_branch_snapshot bounded symbolic branch-entry copy equivalence",
                     "read_branch_records original-ctx single-entry symbolic branch-record copy equivalence",
                     "get_stackid original-ctx stack-trace-map symbolic id equivalence",
+                    "ringbuf_query ringbuf-map symbolic-snapshot equivalence",
                     "csum_diff zero-length seed identity and 4-byte modeled-memory diff equivalence",
                     "compiled real-app corpus",
                     "BTF-defined map update/lookup real-app corpus",
@@ -267,7 +274,7 @@ def build_capabilities() -> dict[str, object]:
                 ],
                 "tested_conservative_unknown_cases": [
                     "malformed BTF map metadata",
-                    "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, and stack-trace maps used by get_stackid",
+                    "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, and ringbuf maps used by ringbuf_query",
                     "unsupported map_update_elem flags outside BPF_ANY, BPF_NOEXIST, and BPF_EXIST",
                     "unsupported map_lookup_percpu_elem map types and CPU values outside the modeled subset",
                     "unsupported get_netns_cookie ctx arguments outside the modeled subset",
@@ -291,6 +298,7 @@ def build_capabilities() -> dict[str, object]:
                     "unsupported get_branch_snapshot size or flags outside the modeled subset",
                     "unsupported read_branch_records ctx, size, or flags outside the modeled subset",
                     "unsupported get_stackid ctx, map, or flags outside the modeled subset",
+                    "unsupported ringbuf_query map types or flags outside the modeled subset",
                     "unsupported csum_diff sizes outside static 0/4-byte modeled-memory buffers",
                     "unsupported helpers such as trace_printk",
                     "unsupported set_retval side-effect helper",
@@ -385,6 +393,10 @@ def build_capabilities() -> dict[str, object]:
             "get_stackid": {
                 "status": "modeled-subset",
                 "notes": "returns a shared symbolic signed 64-bit stack id/error for original ctx arguments, statically visible BPF_MAP_TYPE_STACK_TRACE maps, and flags=0; stack trace contents, nonzero flags, and map entry side effects are not modeled",
+            },
+            "ringbuf_query": {
+                "status": "modeled-subset",
+                "notes": "symbolic 64-bit snapshot return for statically visible BPF_MAP_TYPE_RINGBUF maps and constant BPF_RB_* query flags; ringbuf contents, producer/consumer ordering, output/reserve/submit/discard side effects, and invalid flags are not modeled",
             },
             "csum_diff": {
                 "status": "modeled-subset",
@@ -498,6 +510,7 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_STACK_TRACE",
                     "BPF_MAP_TYPE_LRU_HASH",
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH",
+                    "BPF_MAP_TYPE_RINGBUF",
                 ],
                 "semantics": {
                     "BPF_MAP_TYPE_HASH": "generic key/value lookup, update, and delete",
@@ -507,6 +520,7 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_STACK_TRACE": "metadata-only support for bpf_get_stackid; ordinary lookup/update/delete helpers are not modeled on stack-trace maps",
                     "BPF_MAP_TYPE_LRU_HASH": "hash-compatible key/value lookup, update, and delete; LRU eviction and capacity are not modeled",
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH": "current-CPU hash-compatible lookup, update, delete, and map_lookup_percpu_elem CPU-0 lookup; cross-CPU copies, LRU eviction, and capacity are not modeled",
+                    "BPF_MAP_TYPE_RINGBUF": "metadata-only support for bpf_ringbuf_query; ringbuf output/reserve/submit/discard and ordinary key/value helpers are not modeled",
                 },
             },
             "btf_defined_maps": {
@@ -519,8 +533,9 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_STACK_TRACE",
                     "BPF_MAP_TYPE_LRU_HASH",
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH",
+                    "BPF_MAP_TYPE_RINGBUF",
                 ],
-                "reason": "libbpf __uint/__type definitions for hash maps, hash-compatible LRU hash maps, u32-key fixed-slot array maps, per-CPU variants modeled as current-CPU views, and stack-trace maps for bpf_get_stackid metadata; map-in-map and other special map semantics are not modeled",
+                "reason": "libbpf __uint/__type definitions for hash maps, hash-compatible LRU hash maps, u32-key fixed-slot array maps, per-CPU variants modeled as current-CPU views, stack-trace maps for bpf_get_stackid metadata, and ringbuf maps for bpf_ringbuf_query metadata; map-in-map and other special map semantics are not modeled",
             },
         },
         "test_gates": {
@@ -539,12 +554,12 @@ def build_capabilities() -> dict[str, object]:
         },
         "known_gaps": [
             "BTF map forms beyond libbpf __uint/__type metadata",
-            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, and stack-trace maps used by get_stackid",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, and ringbuf maps used by ringbuf_query",
             "hash max_entries capacity, LRU eviction policy, per-CPU cross-CPU copies, map_lookup_percpu_elem CPU values other than 0, and dynamic or unsupported map_update_elem flags",
             "CO-RE relocation modeling",
             "automatic loader/BTF program/context metadata extraction beyond section-prefix inference",
-            "helper side effects beyond map writes, get_current_comm, bounded probe_read/copy_from_user copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, bounded probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_func_ret symbolic writes, get_stackid symbolic ids, and csum_diff zero-length plus 4-byte modeled-memory diff",
-            "helper coverage beyond map lookup/update/delete, bounded probe_read/copy_from_user/probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_func_ret copies, get_stackid stack-trace-map ids, csum_diff zero-length plus 4-byte modeled-memory diff, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and symbolic scalar helpers",
+            "helper side effects beyond map writes, get_current_comm, bounded probe_read/copy_from_user copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, bounded probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_func_ret symbolic writes, get_stackid symbolic ids, ringbuf_query symbolic snapshots, and csum_diff zero-length plus 4-byte modeled-memory diff",
+            "helper coverage beyond map lookup/update/delete, bounded probe_read/copy_from_user/probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_func_ret copies, get_stackid stack-trace-map ids, ringbuf_query ringbuf snapshots, csum_diff zero-length plus 4-byte modeled-memory diff, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and symbolic scalar helpers",
             "helper-specific monotonic, range, and stability constraints for symbolic scalar helpers",
             "bpf_get_netns_cookie arguments other than the original context",
             "bpf_get_hash_recalc arguments other than the original skb context",
@@ -571,10 +586,11 @@ def build_capabilities() -> dict[str, object]:
             "bpf_get_branch_snapshot flags other than 0, exact branch records, hardware availability, exact return length/error coupling, and sizes outside 1..16 bytes",
             "bpf_read_branch_records arguments other than the original perf event context, flags other than 0, exact branch records, hardware availability, size-query flags, exact return length/error coupling, and sizes other than one 24-byte entry",
             "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
+            "bpf_ringbuf_query flags outside BPF_RB_AVAIL_DATA/BPF_RB_RING_SIZE/BPF_RB_CONS_POS/BPF_RB_PROD_POS, exact snapshot values, producer/consumer ordering, and ringbuf output/reserve/submit/discard side effects",
             "bpf_csum_diff sizes other than static 0 or 4 bytes, dynamic sizes, wider checksum arithmetic, folding/carry details, and source pointers outside modeled memory",
             "exact array update errno values",
             "mutable global equivalence",
-            "ringbuf/perf-event output sinks",
+            "ringbuf output/reserve/submit/discard and perf-event output sinks",
             "atomicity-preservation structural checks",
             "counterexample minimization",
         ],
@@ -1062,9 +1078,14 @@ def parse_legacy_map_section(data: bytes) -> list[SMTMapSpec]:
         map_type, key_size, value_size, max_entries, map_flags = struct.unpack_from(
             "<IIIII", data, offset
         )
-        if map_type == 0 or key_size == 0 or value_size == 0 or max_entries == 0:
+        if map_type == 0 or max_entries == 0:
             raise ValueError(f"legacy map record at offset {offset} has zero fields")
         validate_supported_map_type(map_type, f"legacy map record at offset {offset}")
+        if (
+            not map_type_allows_zero_key_value(map_type)
+            and (key_size == 0 or value_size == 0)
+        ):
+            raise ValueError(f"legacy map record at offset {offset} has zero fields")
         maps.append(SMTMapSpec(map_type, key_size, value_size, max_entries, map_flags))
     return maps
 
@@ -1274,7 +1295,7 @@ def parse_btf_map_specs(data: bytes) -> list[SMTMapSpec]:
 
             missing = {
                 field
-                for field in ("type", "key_size", "value_size", "max_entries")
+                for field in ("type", "max_entries")
                 if field not in attrs or attrs[field] <= 0
             }
             if missing:
@@ -1282,6 +1303,19 @@ def parse_btf_map_specs(data: bytes) -> list[SMTMapSpec]:
                     f"BTF map is missing required attributes: {sorted(missing)}"
                 )
             validate_supported_map_type(attrs["type"], f"BTF map {var_type.name}")
+            if map_type_allows_zero_key_value(attrs["type"]):
+                attrs.setdefault("key_size", 0)
+                attrs.setdefault("value_size", 0)
+            else:
+                missing = {
+                    field
+                    for field in ("key_size", "value_size")
+                    if field not in attrs or attrs[field] <= 0
+                }
+                if missing:
+                    raise ValueError(
+                        f"BTF map is missing required attributes: {sorted(missing)}"
+                    )
             maps.append(
                 SMTMapSpec(
                     attrs["type"],

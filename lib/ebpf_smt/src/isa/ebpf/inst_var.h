@@ -30,6 +30,7 @@ enum MAP_TYPE {
   MAP_TYPE_hash,
   MAP_TYPE_array,
   MAP_TYPE_stack_trace,
+  MAP_TYPE_ringbuf,
 };
 
 struct map_attr { // map attribute

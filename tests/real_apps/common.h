@@ -20,9 +20,14 @@ struct bpf_map_def {
 #define BPF_MAP_TYPE_LRU_HASH 9
 #define BPF_MAP_TYPE_LRU_PERCPU_HASH 10
 #define BPF_MAP_TYPE_QUEUE 22
+#define BPF_MAP_TYPE_RINGBUF 27
 #define BPF_ANY 0
 #define BPF_NOEXIST 1
 #define BPF_EXIST 2
+#define BPF_RB_AVAIL_DATA 0
+#define BPF_RB_RING_SIZE 1
+#define BPF_RB_CONS_POS 2
+#define BPF_RB_PROD_POS 3
 #define BPF_HDR_START_MAC 0
 #define BPF_HDR_START_NET 1
 #define XDP_DROP 1
@@ -65,6 +70,7 @@ static __u64 (*bpf_skb_ancestor_cgroup_id)(void *ctx, int ancestor_level) =
     (void *)83;
 static __u64 (*bpf_get_current_ancestor_cgroup_id)(int ancestor_level) =
     (void *)123;
+static __u64 (*bpf_ringbuf_query)(void *ringbuf, __u64 flags) = (void *)134;
 static __u64 (*bpf_skb_cgroup_id)(void *ctx) = (void *)79;
 static __u32 (*bpf_skb_cgroup_classid)(void *ctx) = (void *)151;
 static long (*bpf_probe_read)(void *dst, __u32 size,

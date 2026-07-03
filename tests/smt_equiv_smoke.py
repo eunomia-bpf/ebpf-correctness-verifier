@@ -17,6 +17,7 @@ from ebpf_fixtures import (
     BPF_MAP_TYPE_PERCPU_ARRAY,
     BPF_MAP_TYPE_PERCPU_HASH,
     BPF_MAP_TYPE_QUEUE,
+    BPF_MAP_TYPE_RINGBUF,
     BPF_MAP_TYPE_STACK_TRACE,
     BPF_NOEXIST,
     BPF_FUNC_PROBE_READ,
@@ -44,6 +45,7 @@ from ebpf_fixtures import (
     read_branch_records_first_byte_mask,
     get_stack_first_byte_mask,
     get_stackid_mask,
+    ringbuf_query_mask,
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
@@ -235,6 +237,12 @@ def main(argv: list[str]) -> int:
         get_stackid_b = tmp_path / "get-stackid-b.ins"
         get_stackid_bad_ctx = tmp_path / "get-stackid-bad-ctx.ins"
         get_stackid_bad_flags = tmp_path / "get-stackid-bad-flags.ins"
+        ringbuf_map_meta = tmp_path / "ringbuf-map.maps"
+        ringbuf_query_a = tmp_path / "ringbuf-query-a.ins"
+        ringbuf_query_b = tmp_path / "ringbuf-query-b.ins"
+        ringbuf_query_bad_map = tmp_path / "ringbuf-query-bad-map.ins"
+        ringbuf_query_bad_flags = tmp_path / "ringbuf-query-bad-flags.ins"
+        ringbuf_lookup_unsupported = tmp_path / "ringbuf-lookup-unsupported.ins"
         csum_diff_a = tmp_path / "csum-diff-a.ins"
         csum_diff_b = tmp_path / "csum-diff-b.ins"
         csum_diff_words_a = tmp_path / "csum-diff-words-a.ins"
@@ -426,6 +434,10 @@ def main(argv: list[str]) -> int:
             f"map0 {{ type = {BPF_MAP_TYPE_STACK_TRACE}, key_size = 4, "
             "value_size = 8, max_entries = 16, fd = 0 }\n"
         )
+        ringbuf_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_RINGBUF}, key_size = 0, "
+            "value_size = 0, max_entries = 4096, fd = 0 }\n"
+        )
         unsupported_map_meta.write_text(
             f"map0 {{ type = {BPF_MAP_TYPE_QUEUE}, key_size = 1, value_size = 1, "
             "max_entries = 32, fd = 0 }\n"
@@ -570,6 +582,11 @@ def main(argv: list[str]) -> int:
         get_stackid_b.write_bytes(get_stackid_mask(7))
         get_stackid_bad_ctx.write_bytes(get_stackid_mask(7, original_ctx=False))
         get_stackid_bad_flags.write_bytes(get_stackid_mask(7, flags=1))
+        ringbuf_query_a.write_bytes(ringbuf_query_mask(7))
+        ringbuf_query_b.write_bytes(ringbuf_query_mask(15 - 8))
+        ringbuf_query_bad_map.write_bytes(ringbuf_query_mask(7))
+        ringbuf_query_bad_flags.write_bytes(ringbuf_query_mask(7, flags=4))
+        ringbuf_lookup_unsupported.write_bytes(map_lookup_only())
         csum_diff_a.write_bytes(csum_diff_seed_mask(255))
         csum_diff_b.write_bytes(csum_diff_seed_mask(255))
         csum_diff_words_a.write_bytes(
@@ -829,6 +846,42 @@ def main(argv: list[str]) -> int:
         ]:
             code, payload, stderr = run_case(
                 tool, bad_get_stackid, bad_get_stackid, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, ringbuf_query_a, ringbuf_query_b, ringbuf_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, ret0, ringbuf_query_a, ringbuf_map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_ringbuf, map_path, expected_reason in [
+            (
+                ringbuf_query_bad_map,
+                map_meta,
+                "unsupported BPF_FUNC_ringbuf_query map",
+            ),
+            (
+                ringbuf_query_bad_flags,
+                ringbuf_map_meta,
+                "unsupported bpf_ringbuf_query flags",
+            ),
+            (
+                ringbuf_lookup_unsupported,
+                ringbuf_map_meta,
+                "unsupported BPF_FUNC_map_lookup_elem map",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_ringbuf, bad_ringbuf, map_path, desc
             )
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload

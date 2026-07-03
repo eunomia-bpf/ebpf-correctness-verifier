@@ -77,8 +77,12 @@ map_attr extract_attrs_from_map(string line) {
   unordered_map<string, int> attrs;
   parse_attrs(attrs, line);
   int kernel_map_type = attrs["type"];
-  if (kernel_map_type == 0 || attrs["key_size"] == 0 ||
-      attrs["value_size"] == 0 || attrs["max_entries"] == 0) {
+  if (kernel_map_type == 0 || attrs["max_entries"] == 0) {
+    throw string("map record has zero fields");
+  }
+  bool key_value_required = kernel_map_type != BPF_MAP_TYPE_RINGBUF;
+  if (key_value_required &&
+      (attrs["key_size"] == 0 || attrs["value_size"] == 0)) {
     throw string("map record has zero fields");
   }
   int map_type = MAP_TYPE_default;
@@ -92,6 +96,8 @@ map_attr extract_attrs_from_map(string line) {
     map_type = MAP_TYPE_array;
   } else if (kernel_map_type == BPF_MAP_TYPE_STACK_TRACE) {
     map_type = MAP_TYPE_stack_trace;
+  } else if (kernel_map_type == BPF_MAP_TYPE_RINGBUF) {
+    map_type = MAP_TYPE_ringbuf;
   } else {
     throw string("unsupported map type: " + to_string(kernel_map_type));
   }
@@ -180,6 +186,7 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t xdp_load_bytes_max_len = 16;
   static constexpr uint64_t xdp_store_bytes_max_len = 16;
   static constexpr uint64_t map_update_max_supported_flag = 2;
+  static constexpr uint64_t ringbuf_query_max_supported_flag = 3;
   bool has_const[NUM_REGS] = {};
   uint64_t const_val[NUM_REGS] = {};
   bool has_original_ctx[NUM_REGS] = {};
@@ -418,6 +425,15 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           }
           if (!has_const[3] || const_val[3] != 0) {
             throw string("unsupported bpf_map_lookup_percpu_elem cpu; expected constant 0");
+          }
+        } else if (bpf_helper_is_ringbuf_query(insn._imm)) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              mem_t::map_kernel_type(const_val[1]) != BPF_MAP_TYPE_RINGBUF) {
+            throw string("unsupported BPF_FUNC_ringbuf_query map; expected statically visible ringbuf map");
+          }
+          if (!has_const[2] ||
+              const_val[2] > ringbuf_query_max_supported_flag) {
+            throw string("unsupported bpf_ringbuf_query flags; expected constant BPF_RB_* query flag");
           }
         } else if (insn._imm == BPF_FUNC_get_current_ancestor_cgroup_id) {
           if (!has_const[1] || const_val[1] != 0) {

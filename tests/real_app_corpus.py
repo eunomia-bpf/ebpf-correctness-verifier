@@ -179,6 +179,12 @@ CASES = [
         expected="PASS",
     ),
     CorpusCase(
+        name="xdp_ringbuf_query_equivalent",
+        old_source="xdp_ringbuf_query_old.c",
+        new_source="xdp_ringbuf_query_new.c",
+        expected="PASS",
+    ),
+    CorpusCase(
         name="tc_hash_recalc_equivalent",
         old_source="tc_hash_recalc_old.c",
         new_source="tc_hash_recalc_new.c",

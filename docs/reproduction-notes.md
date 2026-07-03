@@ -60,8 +60,9 @@ helpers, `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 modeled memory, bounded `probe_read_str`, `get_stack`, and
 `get_branch_snapshot` symbolic writes, `read_branch_records` single-entry
 symbolic branch-record writes, `get_stackid` symbolic ids over stack-trace
-maps, `csum_diff` zero-length seed identity plus 4-byte modeled-memory diffs,
-concrete counterexamples, and
+maps, `ringbuf_query` symbolic snapshots over ringbuf maps, `csum_diff`
+zero-length seed identity plus 4-byte modeled-memory diffs, concrete
+counterexamples, and
 conservative `UNKNOWN` for unsupported
 helpers or map types such as
 `trace_printk` and queue maps.

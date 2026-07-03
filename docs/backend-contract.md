@@ -98,10 +98,11 @@ Supported metadata paths:
 - generated empty map metadata when no map metadata is present;
 - legacy `SEC("maps")` `struct bpf_map_def` extraction for matching
   `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`,
-  `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`, and
-  `BPF_MAP_TYPE_LRU_PERCPU_HASH` maps;
+  `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`,
+  `BPF_MAP_TYPE_LRU_PERCPU_HASH`, and `BPF_MAP_TYPE_RINGBUF` maps;
 - libbpf-style BTF `SEC(".maps")` metadata extraction for `__uint` and `__type`
-  map attributes on hash, array, LRU hash, and per-CPU variants;
+  map attributes on hash, array, LRU hash, stack-trace, ringbuf, and per-CPU
+  variants; ringbuf maps may omit key/value metadata;
 - `R_BPF_64_64` ELF relocation patching for map references. Single-map
   relocations can be unnamed; multi-map BTF relocations must carry symbol names
   that map to extracted BTF metadata;
@@ -111,8 +112,10 @@ Supported metadata paths:
 - TC classifier section-prefix inference to skb input.
 
 Unsupported or malformed metadata must return `UNKNOWN`, not `PASS`. Map types
-outside hash, array, LRU hash, and their per-CPU variants, plus BTF map forms
-outside the maintained libbpf `__uint`/`__type` subset, remain unsupported.
+outside hash, array, LRU hash, their per-CPU variants, stack-trace maps used by
+`bpf_get_stackid`, and ringbuf maps used by `bpf_ringbuf_query`, plus BTF map
+forms outside the maintained libbpf `__uint`/`__type` subset, remain
+unsupported.
 
 ## Helper And Map Coverage
 
@@ -149,6 +152,9 @@ The current modeled helper set is:
   modeled destination memory;
 - `bpf_get_stackid` for original context arguments, statically visible
   `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0;
+- `bpf_ringbuf_query` for statically visible `BPF_MAP_TYPE_RINGBUF` maps and
+  constant `BPF_RB_AVAIL_DATA`, `BPF_RB_RING_SIZE`, `BPF_RB_CONS_POS`, or
+  `BPF_RB_PROD_POS` flags;
 - `bpf_csum_diff` for statically visible 0-byte buffers and statically visible
   4-byte buffers over modeled memory;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
@@ -308,6 +314,17 @@ return `UNKNOWN`. Stack-trace maps are not generic key/value maps in this
 backend; `map_lookup_elem`, `map_update_elem`, and `map_delete_elem` on them
 must return `UNKNOWN`.
 
+`bpf_ringbuf_query` is modeled only when `R1` is a statically visible
+`BPF_MAP_TYPE_RINGBUF` map and `R2` is a statically visible query flag in the
+maintained `BPF_RB_*` set. The SMT model returns a shared symbolic 64-bit
+snapshot by call sequence. It intentionally does not encode exact ring
+occupancy, ring size, producer/consumer positions, ordering, invalid flag
+behavior, or output/reserve/submit/discard side effects. Non-ringbuf maps,
+dynamic map arguments, dynamic flags, and flags outside the maintained set
+remain unsupported and must return `UNKNOWN`. Ringbuf maps are not generic
+key/value maps in this backend; `map_lookup_elem`, `map_update_elem`, and
+`map_delete_elem` on them must return `UNKNOWN`.
+
 `bpf_csum_diff` is modeled for statically visible 0-byte buffers and statically
 visible 4-byte buffers over modeled memory. The raw loader requires `R2`
 (`from_size`) and `R4` (`to_size`) to be statically visible 0 or 4. The
@@ -383,7 +400,10 @@ CPU's value copy using the corresponding hash-compatible or array-compatible
 model; cross-CPU value copies and CPU range constraints remain outside the
 precise modeled slice. Stack-trace maps are accepted as metadata for
 `bpf_get_stackid` only; ordinary key/value map helpers on stack-trace maps
-remain unsupported and must return `UNKNOWN`.
+remain unsupported and must return `UNKNOWN`. Ringbuf maps are accepted as
+metadata for `bpf_ringbuf_query` only; ordinary key/value map helpers and
+ringbuf output/reserve/submit/discard helpers remain unsupported and must
+return `UNKNOWN`.
 
 ## Stage Naming
 
