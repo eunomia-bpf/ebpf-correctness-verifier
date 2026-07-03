@@ -38,6 +38,7 @@ from ebpf_fixtures import (
     attach_cookie_mask,
     func_ip_mask,
     get_func_arg_cnt_mask,
+    get_func_ret_first_byte_mask,
     get_retval_mask,
     get_branch_snapshot_first_byte_mask,
     read_branch_records_first_byte_mask,
@@ -222,6 +223,9 @@ def main(argv: list[str]) -> int:
         branch_snapshot_b = tmp_path / "branch-snapshot-b.ins"
         branch_snapshot_bad_size = tmp_path / "branch-snapshot-bad-size.ins"
         branch_snapshot_bad_flags = tmp_path / "branch-snapshot-bad-flags.ins"
+        get_func_ret_a = tmp_path / "get-func-ret-a.ins"
+        get_func_ret_b = tmp_path / "get-func-ret-b.ins"
+        get_func_ret_bad_ctx = tmp_path / "get-func-ret-bad-ctx.ins"
         read_branch_records_a = tmp_path / "read-branch-records-a.ins"
         read_branch_records_b = tmp_path / "read-branch-records-b.ins"
         read_branch_records_bad_ctx = tmp_path / "read-branch-records-bad-ctx.ins"
@@ -545,6 +549,11 @@ def main(argv: list[str]) -> int:
         )
         branch_snapshot_bad_flags.write_bytes(
             get_branch_snapshot_first_byte_mask(7, flags=1)
+        )
+        get_func_ret_a.write_bytes(get_func_ret_first_byte_mask(7))
+        get_func_ret_b.write_bytes(get_func_ret_first_byte_mask(7))
+        get_func_ret_bad_ctx.write_bytes(
+            get_func_ret_first_byte_mask(7, original_ctx=False)
         )
         read_branch_records_a.write_bytes(read_branch_records_first_byte_mask(7))
         read_branch_records_b.write_bytes(read_branch_records_first_byte_mask(7))
@@ -888,6 +897,7 @@ def main(argv: list[str]) -> int:
             (comm_small_a, comm_small_b),
             (get_stack_a, get_stack_b),
             (branch_snapshot_a, branch_snapshot_b),
+            (get_func_ret_a, get_func_ret_b),
             (read_branch_records_a, read_branch_records_b),
             *[(copy_path, copy_path) for copy_path, _, _ in probe_read_str_variants],
             (numa_a, numa_b),
@@ -924,6 +934,10 @@ def main(argv: list[str]) -> int:
         assert payload["result"] == "FAIL", payload
 
         code, payload, stderr = run_case(tool, ret0, retval_a, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(tool, ret0, get_func_ret_a, maps, desc)
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
 
@@ -992,6 +1006,13 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported BPF_FUNC_get_func_arg_cnt ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, get_func_ret_bad_ctx, get_func_ret_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_func_ret ctx" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, ancestor_cgroup_level1, ancestor_cgroup_level1, maps, desc

@@ -38,6 +38,9 @@ uint64_t compute_get_stack_helper(uint64_t ctx, uint64_t dst, uint64_t size,
 uint64_t compute_get_branch_snapshot_helper(uint64_t entries, uint64_t size,
                                             uint64_t flags, prog_state& ps,
                                             simu_real& sr, bool chk_safety);
+uint64_t compute_get_func_ret_helper(uint64_t ctx, uint64_t value,
+                                     prog_state& ps, simu_real& sr,
+                                     bool chk_safety);
 uint64_t compute_read_branch_records_helper(uint64_t ctx, uint64_t buf,
                                             uint64_t size, uint64_t flags,
                                             prog_state& ps, simu_real& sr,
@@ -105,6 +108,10 @@ z3::expr predicate_get_branch_snapshot_helper(z3::expr entries, z3::expr size,
                                               z3::expr flags, z3::expr out,
                                               smt_var& sv, unsigned int block,
                                               bool enable_addr_off);
+z3::expr predicate_get_func_ret_helper(z3::expr ctx, z3::expr value,
+                                       z3::expr out, smt_var& sv,
+                                       unsigned int block,
+                                       bool enable_addr_off);
 z3::expr predicate_read_branch_records_helper(z3::expr ctx, z3::expr buf,
                                               z3::expr size, z3::expr flags,
                                               z3::expr out, smt_var& sv,
@@ -216,6 +223,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_get_branch_snapshot_helper(r1, r2, r3, ps, sr,
                                                 chk_safety);
+    case BPF_FUNC_get_func_ret:
+      ps.reg_safety_chk(0, vector<int> {1, 2});
+      return compute_get_func_ret_helper(r1, r2, ps, sr, chk_safety);
     case BPF_FUNC_read_branch_records:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
       return compute_read_branch_records_helper(r1, r2, r3, r4, ps, sr,
@@ -626,6 +636,29 @@ uint64_t compute_get_branch_snapshot_helper(uint64_t entries, uint64_t size,
   uint64_t low = ps.get_next_random_u32();
   uint64_t high = ps.get_next_random_u32();
   return (high << 32) | low;
+}
+
+uint64_t compute_get_func_ret_helper(uint64_t ctx, uint64_t value,
+                                     prog_state& ps, simu_real& sr,
+                                     bool chk_safety) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_get_func_ret ctx; expected original context argument");
+  }
+
+  uint64_t real_addr_value =
+      get_real_addr_by_simu(value, ps._mem, sr, ps.get_reg_type(2), 8);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_value, 8, chk_safety, false,
+                                  stack_aligned_chk);
+
+  uint32_t low = ps.get_next_random_u32();
+  uint32_t high = ps.get_next_random_u32();
+  for (uint64_t i = 0; i < 4; i++) {
+    ((uint8_t*)real_addr_value)[i] = (uint8_t)((low >> (8 * i)) & 0xff);
+    ((uint8_t*)real_addr_value)[i + 4] =
+        (uint8_t)((high >> (8 * i)) & 0xff);
+  }
+  return 0;
 }
 
 uint64_t compute_read_branch_records_helper(uint64_t ctx, uint64_t buf,
@@ -2435,6 +2468,9 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (bpf_helper_is_get_branch_snapshot(func_id)) {
     return predicate_get_branch_snapshot_helper(r1, r2, r3, r0, sv, block,
                                                 enable_addr_off);
+  } else if (bpf_helper_is_get_func_ret(func_id)) {
+    return predicate_get_func_ret_helper(r1, r2, r0, sv, block,
+                                         enable_addr_off);
   } else if (bpf_helper_is_read_branch_records(func_id)) {
     return predicate_read_branch_records_helper(r1, r2, r3, r4, r0, sv, block,
                                                 enable_addr_off);
@@ -2616,6 +2652,18 @@ z3::expr predicate_get_branch_snapshot_helper(z3::expr entries, z3::expr size,
          allowed_size &&
          predicate_probe_read_str_helper(entries, size, out, sv, block,
                                          enable_addr_off);
+}
+
+z3::expr predicate_get_func_ret_helper(z3::expr ctx, z3::expr value,
+                                       z3::expr out, smt_var& sv,
+                                       unsigned int block,
+                                       bool enable_addr_off) {
+  z3::expr low = sv.get_next_random_u32();
+  z3::expr high = sv.get_next_random_u32();
+  return (ctx == smt_input::reg_expr(1)) &&
+         (out == to_expr((int64_t)0)) &&
+         predicate_st_n_bytes(8, z3::concat(high, low), value, sv, block,
+                              Z3_true, enable_addr_off);
 }
 
 z3::expr predicate_read_branch_records_helper(z3::expr ctx, z3::expr buf,

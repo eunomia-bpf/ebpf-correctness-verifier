@@ -333,6 +333,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="fexit_get_func_ret_equivalent",
+        old_source="fexit_get_func_ret_old.c",
+        new_source="fexit_get_func_ret_new.c",
+        expected="PASS",
+        section="fexit/do_sys_openat2",
+    ),
+    CorpusCase(
         name="cgroup_get_retval_equivalent",
         old_source="cgroup_get_retval_old.c",
         new_source="cgroup_get_retval_new.c",

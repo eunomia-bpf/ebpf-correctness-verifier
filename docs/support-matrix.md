@@ -86,6 +86,7 @@ extraction rather than silently modeled as ordinary maps.
 | `skb_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_func_ret` | Modeled subset | raw smoke, fexit real-app corpus |
 | `get_func_arg_cnt` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_current_ancestor_cgroup_id` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_retval` | Modeled subset | raw smoke, cgroup real-app corpus |
@@ -105,6 +106,11 @@ dereference constraints remain outside the modeled slice.
 `get_func_arg_cnt` are modeled only when the helper receives the original
 program context argument; modified or otherwise untracked context arguments
 remain unsupported and return `UNKNOWN`.
+`get_func_ret` is modeled only when the helper receives the original tracing
+context argument and writes an 8-byte symbolic traced-function return value to
+modeled destination memory while returning 0. Modified contexts, destination
+pointers outside modeled memory, exact return/error coupling, and fentry/fexit
+attach metadata remain outside the modeled slice.
 `get_retval` is modeled as a symbolic cgroup return value shared across old and
 new programs by call sequence. The exact signed 32-bit range, stability across
 multiple calls, and `set_retval` side effects remain outside the modeled slice.

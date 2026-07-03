@@ -148,6 +148,7 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_ktime_get_coarse_ns,
   BPF_FUNC_get_func_ip,
   BPF_FUNC_get_attach_cookie,
+  BPF_FUNC_get_func_ret,
   BPF_FUNC_get_func_arg_cnt,
   BPF_FUNC_get_retval,
   BPF_FUNC_xdp_get_buff_len,
