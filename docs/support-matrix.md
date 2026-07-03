@@ -58,6 +58,7 @@ extraction rather than silently modeled as ordinary maps.
 | `get_current_task` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
 | `get_current_task_btf` | Modeled as symbolic task pointer | raw smoke, tracepoint real-app corpus |
 | `probe_read`, `probe_read_user`, `probe_read_kernel` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `copy_from_user` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_store_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -107,6 +108,11 @@ statically visible 4-byte copies when both the source and destination pointers
 resolve to modeled memory. The helper copies bytes from the source to the
 destination and returns 0. Other sizes and unmodeled unsafe kernel/user
 pointers remain unsupported and return `UNKNOWN`.
+`copy_from_user` is modeled for statically visible 4-byte copies when both the
+source and destination pointers resolve to modeled memory. The helper copies
+bytes from the unsafe user pointer to the destination and returns 0. Other sizes
+and user pointers outside modeled memory remain unsupported and return
+`UNKNOWN`.
 `probe_read_str`, `probe_read_user_str`, and `probe_read_kernel_str` are
 modeled for statically visible 1..16-byte destination buffers as symbolic
 writes with a symbolic signed 64-bit return shared across old and new programs

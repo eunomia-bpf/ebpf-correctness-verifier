@@ -132,6 +132,7 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_probe_read_kernel,
   BPF_FUNC_probe_read_user_str,
   BPF_FUNC_probe_read_kernel_str,
+  BPF_FUNC_copy_from_user,
   BPF_FUNC_jiffies64,
   BPF_FUNC_get_netns_cookie,
   BPF_FUNC_ktime_get_boot_ns,

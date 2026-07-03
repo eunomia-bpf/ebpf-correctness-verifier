@@ -70,6 +70,8 @@ static long (*bpf_probe_read_kernel_str)(void *dst, __u32 size,
                                          const void *unsafe_ptr) = (void *)115;
 static __u64 (*bpf_get_netns_cookie)(void *ctx) = (void *)122;
 static __u64 (*bpf_ktime_get_boot_ns)(void) = (void *)125;
+static long (*bpf_copy_from_user)(void *dst, __u32 size,
+                                  const void *unsafe_ptr) = (void *)148;
 static __u64 (*bpf_get_current_task_btf)(void) = (void *)158;
 static __u64 (*bpf_ktime_get_coarse_ns)(void) = (void *)160;
 static __u64 (*bpf_get_func_ip)(void *ctx) = (void *)173;

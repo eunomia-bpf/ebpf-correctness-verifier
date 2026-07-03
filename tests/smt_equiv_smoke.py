@@ -24,6 +24,7 @@ from ebpf_fixtures import (
     BPF_FUNC_PROBE_READ_STR,
     BPF_FUNC_PROBE_READ_USER,
     BPF_FUNC_PROBE_READ_USER_STR,
+    BPF_FUNC_COPY_FROM_USER,
     cgroup_classid_mask,
     current_cgroup_id_mask,
     current_comm_first_byte_mask,
@@ -197,6 +198,8 @@ def main(argv: list[str]) -> int:
         comm_small_a = tmp_path / "comm-small-a.ins"
         comm_small_b = tmp_path / "comm-small-b.ins"
         comm_bad_size = tmp_path / "comm-bad-size.ins"
+        copy_from_user_copy = tmp_path / "copy-from-user-copy.ins"
+        copy_from_user_bad_size = tmp_path / "copy-from-user-bad-size.ins"
         probe_read_variants = [
             (
                 tmp_path / "probe-read-legacy-copy.ins",
@@ -468,6 +471,14 @@ def main(argv: list[str]) -> int:
             bad_size_path.write_bytes(
                 probe_read_stack_u32(0x11, helper_id=helper_id, size=32)
             )
+        copy_from_user_copy.write_bytes(
+            probe_read_stack_u32(0x11, helper_id=BPF_FUNC_COPY_FROM_USER)
+        )
+        copy_from_user_bad_size.write_bytes(
+            probe_read_stack_u32(
+                0x11, helper_id=BPF_FUNC_COPY_FROM_USER, size=32
+            )
+        )
         for copy_path, bad_size_path, helper_id in probe_read_str_variants:
             copy_path.write_bytes(
                 probe_read_str_first_byte_mask(7, helper_id=helper_id)
@@ -795,6 +806,21 @@ def main(argv: list[str]) -> int:
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload
             assert "unsupported bpf_probe_read size" in payload["reason"], payload
+
+        code, payload, stderr = run_case(tool, copy_from_user_copy, ret1, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(tool, copy_from_user_copy, ret17, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, copy_from_user_bad_size, copy_from_user_bad_size, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_copy_from_user size" in payload["reason"], payload
 
         for copy_path, bad_size_path, _helper_id in probe_read_str_variants:
             code, payload, stderr = run_case(tool, copy_path, ret1, maps, desc)

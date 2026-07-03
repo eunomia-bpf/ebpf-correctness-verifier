@@ -135,6 +135,8 @@ The current modeled helper set is:
 - `bpf_get_current_task_btf` as a symbolic 64-bit task pointer return;
 - `bpf_probe_read`, `bpf_probe_read_user`, and `bpf_probe_read_kernel` for
   statically visible 4-byte copies between modeled memory regions;
+- `bpf_copy_from_user` for statically visible 4-byte copies between modeled
+  memory regions;
 - `bpf_probe_read_str`, `bpf_probe_read_user_str`, and
   `bpf_probe_read_kernel_str` for statically visible 1..16-byte symbolic writes
   into modeled destination memory;
@@ -215,6 +217,12 @@ a statically visible constant 4. The SMT model copies bytes from the `R3` source
 pointer to the `R1` destination pointer when both resolve to modeled memory.
 Other sizes and unmodeled unsafe kernel/user pointers remain unsupported and
 must return `UNKNOWN`.
+
+`bpf_copy_from_user` is modeled as a success-only bounded memory-copy helper.
+The raw loader requires `R2` to be a statically visible constant 4. The SMT
+model copies bytes from the `R3` unsafe user pointer to the `R1` destination
+pointer when both resolve to modeled memory. Other sizes and user pointers
+outside modeled memory remain unsupported and must return `UNKNOWN`.
 
 `bpf_probe_read_str`, `bpf_probe_read_user_str`, and
 `bpf_probe_read_kernel_str` are modeled for statically visible destination

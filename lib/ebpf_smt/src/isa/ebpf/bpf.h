@@ -369,6 +369,10 @@ static inline bool bpf_helper_is_probe_read(int func_id) {
          func_id == BPF_FUNC_probe_read_kernel;
 }
 
+static inline bool bpf_helper_is_copy_from_user(int func_id) {
+  return func_id == BPF_FUNC_copy_from_user;
+}
+
 static inline bool bpf_helper_is_probe_read_str(int func_id) {
   return func_id == BPF_FUNC_probe_read_str ||
          func_id == BPF_FUNC_probe_read_user_str ||

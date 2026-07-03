@@ -243,6 +243,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="tp_copy_from_user_equivalent",
+        old_source="tp_copy_from_user_old.c",
+        new_source="tp_copy_from_user_new.c",
+        expected="PASS",
+        section="tracepoint/syscalls/sys_enter_execve",
+    ),
+    CorpusCase(
         name="tp_probe_read_str_helpers_equivalent",
         old_source="tp_probe_read_str_helpers_old.c",
         new_source="tp_probe_read_str_helpers_new.c",

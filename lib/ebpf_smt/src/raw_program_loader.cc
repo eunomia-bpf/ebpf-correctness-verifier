@@ -164,6 +164,7 @@ unsigned int count_symbolic_u32_slots(inst* program, int length) {
 void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t task_comm_len = 16;
   static constexpr uint64_t probe_read_modeled_len = 4;
+  static constexpr uint64_t copy_from_user_modeled_len = 4;
   static constexpr uint64_t probe_read_str_max_len = 16;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
   static constexpr uint64_t skb_store_bytes_max_len = 16;
@@ -222,6 +223,10 @@ void validate_bounded_memory_helpers(inst* program, int length) {
         } else if (bpf_helper_is_probe_read(insn._imm)) {
           if (!has_const[2] || const_val[2] != probe_read_modeled_len) {
             throw string("unsupported bpf_probe_read size; expected constant 4");
+          }
+        } else if (bpf_helper_is_copy_from_user(insn._imm)) {
+          if (!has_const[2] || const_val[2] != copy_from_user_modeled_len) {
+            throw string("unsupported bpf_copy_from_user size; expected constant 4");
           }
         } else if (bpf_helper_is_probe_read_str(insn._imm)) {
           if (!has_const[2] || const_val[2] == 0 ||

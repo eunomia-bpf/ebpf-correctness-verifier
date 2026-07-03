@@ -49,8 +49,8 @@ runs CTest. CTest covers:
   packet writes,
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
-  bounded `probe_read` copies, bounded `probe_read_str` symbolic writes,
-  concrete counterexamples, and unsupported-helper or unsupported-map
+  bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
+  symbolic writes, concrete counterexamples, and unsupported-helper or unsupported-map
   `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
@@ -119,6 +119,7 @@ invocations, and emits:
 - `get_current_comm` static 1..16-byte buffer equivalence;
 - `probe_read`, `probe_read_user`, and `probe_read_kernel`
   modeled-memory copy equivalence;
+- `copy_from_user` modeled-memory copy equivalence;
 - `probe_read_str`, `probe_read_user_str`, and `probe_read_kernel_str`
   bounded symbolic string-copy equivalence;
 - unsupported helper and map-type conservatism.
@@ -137,13 +138,14 @@ The current test suite does not prove support for:
 - kernel verifier load gate;
 - `BPF_PROG_RUN` differential execution;
 - helper side effects beyond map writes, `get_current_comm`, bounded
-  `probe_read` copies, `skb_load_bytes`/`xdp_load_bytes` packet copies,
-  `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
+  `probe_read`/`copy_from_user` copies, `skb_load_bytes`/`xdp_load_bytes`
+  packet copies, `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
   `probe_read_str` symbolic writes;
 - helper coverage beyond map lookup/update/delete, bounded
-  `probe_read`/`probe_read_str` copies, `skb_load_bytes`/`xdp_load_bytes`
-  packet copies, `skb_store_bytes`/`xdp_store_bytes` packet writes, and
-  symbolic scalar helpers;
+  `probe_read`/`copy_from_user`/`probe_read_str` copies,
+  `skb_load_bytes`/`xdp_load_bytes` packet copies,
+  `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
+  helpers;
 - helper-specific monotonic, range, and stability constraints for symbolic
   scalar helpers;
 - `bpf_get_netns_cookie` arguments other than the original context;
@@ -175,6 +177,8 @@ The current test suite does not prove support for:
 - `bpf_get_current_comm` dynamic sizes or static sizes outside 1..16 bytes;
 - `bpf_probe_read` sizes other than 4 bytes and source pointers outside modeled
   memory;
+- `bpf_copy_from_user` sizes other than 4 bytes and source pointers outside
+  modeled memory;
 - `bpf_probe_read_str` source bytes, NUL-termination, exact return length/error
   coupling, and sizes outside 1..16 bytes;
 - exact array update errno values;

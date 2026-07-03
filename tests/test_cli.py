@@ -1620,6 +1620,9 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["probe_read"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["copy_from_user"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
             result["modeled_helpers"]["probe_read_str"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1799,6 +1802,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported copy_from_user sizes outside the 4-byte modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported probe_read_str sizes outside the 1..16-byte modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1902,6 +1909,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "copy_from_user modeled-memory copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "probe_read_str helper variants bounded symbolic string-copy equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1924,6 +1935,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_probe_read sizes other than 4 bytes and source pointers outside modeled memory",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_copy_from_user sizes other than 4 bytes and source pointers outside modeled memory",
             result["known_gaps"],
         )
         self.assertIn(

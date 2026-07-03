@@ -111,6 +111,7 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_probe_read:
     case BPF_FUNC_probe_read_user:
     case BPF_FUNC_probe_read_kernel:
+    case BPF_FUNC_copy_from_user:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_probe_read_helper(r1, r2, r3, ps, sr, chk_safety);
     case BPF_FUNC_probe_read_str:
@@ -2147,6 +2148,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (func_id == BPF_FUNC_map_delete_elem) {
     return predicate_map_delete_helper(r1, r2, r0, sv, block, enable_addr_off, is_win);
   } else if (bpf_helper_is_probe_read(func_id)) {
+    return predicate_probe_read_helper(r1, r2, r3, r0, sv, block, enable_addr_off, is_win);
+  } else if (bpf_helper_is_copy_from_user(func_id)) {
     return predicate_probe_read_helper(r1, r2, r3, r0, sv, block, enable_addr_off, is_win);
   } else if (bpf_helper_is_probe_read_str(func_id)) {
     return predicate_probe_read_str_helper(r1, r2, r0, sv, block, enable_addr_off);
