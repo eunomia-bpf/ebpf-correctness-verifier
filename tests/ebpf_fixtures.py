@@ -64,6 +64,8 @@ BPF_FUNC_GET_NUMA_NODE_ID = 42
 BPF_FUNC_PROBE_READ_STR = 45
 BPF_FUNC_GET_SOCKET_COOKIE = 46
 BPF_FUNC_GET_SOCKET_UID = 47
+BPF_FUNC_PERF_EVENT_READ_VALUE = 55
+BPF_FUNC_PERF_PROG_READ_VALUE = 56
 BPF_FUNC_GET_STACK = 67
 BPF_FUNC_SKB_LOAD_BYTES_RELATIVE = 68
 BPF_FUNC_SKB_CGROUP_ID = 79
@@ -595,6 +597,49 @@ def perf_event_read_mask(
             load_map_id(dst=1, map_id=map_id),
             raw_insn(BPF_ALU64_MOV_K, dst=2, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_PERF_EVENT_READ),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def perf_event_read_value_first_byte_mask(
+    mask: int,
+    flags: int = 0,
+    size: int = 24,
+    map_id: int = 0,
+) -> bytes:
+    return b"".join(
+        [
+            load_map_id(dst=1, map_id=map_id),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=flags),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-32),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_PERF_EVENT_READ_VALUE),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-32),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def perf_prog_read_value_first_byte_mask(
+    mask: int,
+    size: int = 24,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-32),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=size),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_PERF_PROG_READ_VALUE),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-32),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),
         ]

@@ -182,6 +182,7 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t get_branch_snapshot_max_len = 16;
   static constexpr uint64_t read_branch_records_entry_len = 24;
   static constexpr uint64_t pidns_info_len = 8;
+  static constexpr uint64_t perf_event_value_len = 24;
   static constexpr uint64_t csum_diff_identity_len = 0;
   static constexpr uint64_t csum_diff_modeled_word_len = 4;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
@@ -488,6 +489,25 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           if (!has_const[2] ||
               !perf_event_read_flags_supported(const_val[2], const_val[1])) {
             throw string("unsupported bpf_perf_event_read flags; expected constant in-bounds index or BPF_F_CURRENT_CPU");
+          }
+        } else if (bpf_helper_is_perf_event_read_value(insn._imm)) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              mem_t::map_kernel_type(const_val[1]) != BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+            throw string("unsupported BPF_FUNC_perf_event_read_value map; expected statically visible perf-event array map");
+          }
+          if (!has_const[2] ||
+              !perf_event_read_flags_supported(const_val[2], const_val[1])) {
+            throw string("unsupported bpf_perf_event_read_value flags; expected constant in-bounds index or BPF_F_CURRENT_CPU");
+          }
+          if (!has_const[4] || const_val[4] != perf_event_value_len) {
+            throw string("unsupported bpf_perf_event_read_value size; expected constant 24-byte bpf_perf_event_value");
+          }
+        } else if (bpf_helper_is_perf_prog_read_value(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_perf_prog_read_value ctx; expected original context argument");
+          }
+          if (!has_const[3] || const_val[3] != perf_event_value_len) {
+            throw string("unsupported bpf_perf_prog_read_value size; expected constant 24-byte bpf_perf_event_value");
           }
         } else if (insn._imm == BPF_FUNC_get_current_ancestor_cgroup_id) {
           if (!has_const[1] || const_val[1] != 0) {

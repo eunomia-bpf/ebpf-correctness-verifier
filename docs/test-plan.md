@@ -56,7 +56,9 @@ runs CTest. CTest covers:
   and `get_stack` symbolic writes, `get_ns_current_pid_tgid` symbolic
   pid/tgid writes, `get_stackid` symbolic ids over stack-trace maps,
   `ringbuf_query` symbolic snapshots over ringbuf maps,
-  `perf_event_read` symbolic counters over perf-event arrays, concrete
+  `perf_event_read` symbolic counters over perf-event arrays,
+  `perf_event_read_value` / `perf_prog_read_value` fixed 24-byte symbolic
+  value writes, concrete
   counterexamples, and unsupported-helper or unsupported-map `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
@@ -144,6 +146,10 @@ invocations, and emits:
 - cgroup membership helper cgroup-array symbolic membership equivalence;
 - `ringbuf_query` ringbuf-map symbolic-snapshot equivalence;
 - `perf_event_read` perf-event-array symbolic-counter equivalence;
+- `perf_event_read_value` perf-event-array fixed
+  `bpf_perf_event_value` symbolic-copy equivalence;
+- `perf_prog_read_value` original-ctx fixed `bpf_perf_event_value`
+  symbolic-copy equivalence;
 - `csum_diff` zero-length seed identity and 4-byte modeled-memory diff
   equivalence;
 - unsupported helper and map-type conservatism.
@@ -156,7 +162,7 @@ The current test suite does not prove support for:
 - map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps,
   stack-trace maps used by `get_stackid`, cgroup arrays used by cgroup
   membership helpers, ringbuf maps used by `ringbuf_query`, and perf-event
-  arrays used by `perf_event_read`;
+  arrays used by `perf_event_read` / `perf_event_read_value`;
 - hash `max_entries` capacity, LRU eviction policy, per-CPU cross-CPU copies,
   `map_lookup_percpu_elem` CPU values other than 0, and dynamic or unsupported
   `map_update_elem` flags;
@@ -173,8 +179,9 @@ The current test suite does not prove support for:
   writes and `get_func_ret` return-value writes,
   `get_stackid` symbolic ids, cgroup membership symbolic results,
   `ringbuf_query` symbolic snapshots,
-  `perf_event_read` symbolic counters, and `csum_diff` zero-length plus
-  4-byte modeled-memory diff;
+  `perf_event_read` symbolic counters,
+  `perf_event_read_value` / `perf_prog_read_value` symbolic value writes, and
+  `csum_diff` zero-length plus 4-byte modeled-memory diff;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
   `get_branch_snapshot`/`read_branch_records`/`get_ns_current_pid_tgid`
@@ -182,8 +189,9 @@ The current test suite does not prove support for:
   `get_func_arg` argument writes, `get_func_ret` return-value writes,
   `get_stackid` stack-trace-map ids, cgroup membership cgroup-array results,
   `ringbuf_query` ringbuf snapshots,
-  `perf_event_read` perf-event-array counters, `csum_diff` zero-length plus
-  4-byte modeled-memory diff,
+  `perf_event_read` perf-event-array counters,
+  `perf_event_read_value` / `perf_prog_read_value` symbolic value writes,
+  `csum_diff` zero-length plus 4-byte modeled-memory diff,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
   helpers;
@@ -267,12 +275,20 @@ The current test suite does not prove support for:
 - `bpf_perf_event_read` map types other than
   `BPF_MAP_TYPE_PERF_EVENT_ARRAY`, flags outside in-bounds indices or
   `BPF_F_CURRENT_CPU`, exact counter values, and ABI error/counter coupling;
+- `bpf_perf_event_read_value` map types other than
+  `BPF_MAP_TYPE_PERF_EVENT_ARRAY`, flags outside in-bounds indices or
+  `BPF_F_CURRENT_CPU`, sizes other than static 24-byte
+  `bpf_perf_event_value`, destination pointers outside modeled memory, exact
+  counter/enabled/running values, and ABI error coupling;
+- `bpf_perf_prog_read_value` arguments other than the original perf event
+  context, sizes other than static 24-byte `bpf_perf_event_value`,
+  destination pointers outside modeled memory, exact counter/enabled/running
+  values, and ABI error coupling;
 - `bpf_csum_diff` sizes other than static 0 or 4 bytes, dynamic
   `from_size`/`to_size`, wider checksum arithmetic, folding/carry details, and
   source pointers outside modeled memory;
 - exact array update errno values;
 - mutable global equivalence;
-- ringbuf output/reserve/submit/discard and
-  `perf_event_output`/`perf_event_read_value` side effects;
+- ringbuf output/reserve/submit/discard and `perf_event_output` side effects;
 - atomicity-preservation structural checks;
 - counterexample minimization.

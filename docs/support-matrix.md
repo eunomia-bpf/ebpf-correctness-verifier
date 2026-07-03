@@ -41,8 +41,9 @@ maps return `UNKNOWN`. Ringbuf maps are accepted only as metadata for
 `ringbuf_query`; ordinary map lookup, update, delete, output, reserve, submit,
 discard, and dynptr/user-ringbuf operations remain outside the modeled slice
 and return `UNKNOWN`. Perf-event array maps are accepted only as metadata for
-`perf_event_read`; ordinary map lookup/update/delete, `perf_event_output`, and
-`perf_event_read_value` remain outside the modeled slice and return `UNKNOWN`.
+`perf_event_read` and `perf_event_read_value`; ordinary map
+lookup/update/delete and `perf_event_output` remain outside the modeled slice
+and return `UNKNOWN`.
 Cgroup-array maps are accepted only as metadata for `skb_under_cgroup` and
 `current_task_under_cgroup`; ordinary map lookup, update, and delete helpers on
 cgroup-array maps return `UNKNOWN`.
@@ -80,6 +81,8 @@ silently modeled as ordinary maps.
 | `current_task_under_cgroup` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `ringbuf_query` | Modeled subset | raw smoke, XDP real-app corpus |
 | `perf_event_read` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `perf_event_read_value` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `perf_prog_read_value` | Modeled subset | raw smoke, perf_event real-app corpus |
 | `csum_diff` | Modeled subset | raw smoke, XDP real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_load_bytes_relative` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -218,8 +221,17 @@ output/reserve/submit/discard side effects remain unsupported and return
 in-bounds map index or `BPF_F_CURRENT_CPU`. It returns a symbolic 64-bit
 counter/error value shared across old and new programs by call sequence. Exact
 counter values, ABI error/counter coupling, dynamic flags, non-perf-event maps,
-`perf_event_read_value` memory writes, and `perf_event_output` side effects
-remain unsupported and return `UNKNOWN`.
+and `perf_event_output` side effects remain unsupported and return `UNKNOWN`.
+`perf_event_read_value` is modeled for statically visible
+`BPF_MAP_TYPE_PERF_EVENT_ARRAY` maps, constant in-bounds index or
+`BPF_F_CURRENT_CPU` flags, and statically visible 24-byte
+`struct bpf_perf_event_value` destination buffers. It writes symbolic
+`counter`, `enabled`, and `running` fields shared across old and new programs
+by call sequence and returns 0. `perf_prog_read_value` is modeled for original
+perf-event context arguments and the same fixed 24-byte destination. Exact
+counter/enabled/running values, ABI error coupling, dynamic sizes or flags,
+modified perf contexts, destination pointers outside modeled memory, and
+`perf_event_output` side effects remain unsupported and return `UNKNOWN`.
 `csum_diff` is modeled for statically visible 0-byte buffers and statically
 visible 4-byte buffers in modeled memory. The zero-length case returns the low
 32 bits of `seed` zero-extended into `R0`; the 4-byte case reads one modeled

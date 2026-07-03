@@ -107,6 +107,14 @@ uint64_t compute_skb_under_cgroup_helper(uint64_t ctx, uint64_t map_id,
 uint64_t compute_current_task_under_cgroup_helper(uint64_t map_id,
                                                   uint64_t index,
                                                   prog_state& ps);
+uint64_t compute_perf_event_read_value_helper(uint64_t map_id, uint64_t flags,
+                                              uint64_t buf, uint64_t size,
+                                              prog_state& ps, simu_real& sr,
+                                              bool chk_safety = false);
+uint64_t compute_perf_prog_read_value_helper(uint64_t ctx, uint64_t buf,
+                                             uint64_t size, prog_state& ps,
+                                             simu_real& sr,
+                                             bool chk_safety = false);
 uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, prog_state& ps,
                                    simu_real& sr, bool chk_safety = false); // false is for unit tests
 uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, uint64_t flags,
@@ -190,6 +198,17 @@ z3::expr predicate_get_ns_current_pid_tgid_helper(z3::expr dev, z3::expr ino,
                                                   smt_var& sv,
                                                   unsigned int block = 0,
                                                   bool enable_addr_off = true);
+z3::expr predicate_perf_event_read_value_helper(z3::expr addr_map,
+                                                z3::expr flags, z3::expr buf,
+                                                z3::expr size, z3::expr out,
+                                                smt_var& sv,
+                                                unsigned int block = 0,
+                                                bool enable_addr_off = true);
+z3::expr predicate_perf_prog_read_value_helper(z3::expr ctx, z3::expr buf,
+                                               z3::expr size, z3::expr out,
+                                               smt_var& sv,
+                                               unsigned int block = 0,
+                                               bool enable_addr_off = true);
 z3::expr predicate_skb_under_cgroup_helper(z3::expr ctx, z3::expr addr_map,
                                            z3::expr index, z3::expr out,
                                            smt_var& sv);

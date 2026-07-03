@@ -116,8 +116,8 @@ Unsupported or malformed metadata must return `UNKNOWN`, not `PASS`. Map types
 outside hash, array, LRU hash, their per-CPU variants, stack-trace maps used by
 `bpf_get_stackid`, cgroup arrays used by cgroup membership helpers, ringbuf
 maps used by `bpf_ringbuf_query`, and perf-event arrays used by
-`bpf_perf_event_read`, plus BTF map forms outside the maintained libbpf
-`__uint`/`__type` subset, remain unsupported.
+`bpf_perf_event_read` / `bpf_perf_event_read_value`, plus BTF map forms outside
+the maintained libbpf `__uint`/`__type` subset, remain unsupported.
 
 ## Helper And Map Coverage
 
@@ -167,6 +167,13 @@ The current modeled helper set is:
 - `bpf_perf_event_read` for statically visible
   `BPF_MAP_TYPE_PERF_EVENT_ARRAY` maps and constant in-bounds index or
   `BPF_F_CURRENT_CPU` flags;
+- `bpf_perf_event_read_value` for statically visible
+  `BPF_MAP_TYPE_PERF_EVENT_ARRAY` maps, constant in-bounds index or
+  `BPF_F_CURRENT_CPU` flags, and statically visible 24-byte
+  `struct bpf_perf_event_value` writes into modeled destination memory;
+- `bpf_perf_prog_read_value` for original perf-event context arguments and
+  statically visible 24-byte `struct bpf_perf_event_value` writes into modeled
+  destination memory;
 - `bpf_csum_diff` for statically visible 0-byte buffers and statically visible
   4-byte buffers over modeled memory;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
@@ -385,8 +392,19 @@ The SMT model returns a shared symbolic 64-bit counter/error value by call
 sequence. It intentionally does not encode exact counter values, perf event
 file descriptors, CPU topology, or the ABI coupling between counter values and
 negative errors. Non-perf-event maps, dynamic map arguments, dynamic flags,
-out-of-bounds indices, `bpf_perf_event_read_value` memory writes, and
-`bpf_perf_event_output` side effects remain unsupported and must return
+out-of-bounds indices, and `bpf_perf_event_output` side effects remain
+unsupported and must return `UNKNOWN`.
+
+`bpf_perf_event_read_value` is modeled only when `R1` is a statically visible
+`BPF_MAP_TYPE_PERF_EVENT_ARRAY` map, `R2` is `BPF_F_CURRENT_CPU` or an
+in-bounds index below the map's `max_entries`, and `R4` is the constant size
+24. The helper writes symbolic `counter`, `enabled`, and `running` `u64`
+fields into the modeled destination memory at `R3` and returns 0.
+`bpf_perf_prog_read_value` is modeled only when `R1` is the original perf-event
+context and `R3` is the constant size 24; it writes the same symbolic
+`struct bpf_perf_event_value` at `R2` and returns 0. Exact field values,
+negative-error coupling, dynamic sizes or flags, modified perf contexts, and
+destination pointers outside modeled memory remain unsupported and must return
 `UNKNOWN`. Perf-event array maps are not generic key/value maps in this
 backend; `map_lookup_elem`, `map_update_elem`, and `map_delete_elem` on them
 must return `UNKNOWN`.
@@ -473,9 +491,9 @@ must return `UNKNOWN`. Ringbuf maps are accepted as
 metadata for `bpf_ringbuf_query` only; ordinary key/value map helpers and
 ringbuf output/reserve/submit/discard helpers remain unsupported and must
 return `UNKNOWN`. Perf-event array maps are accepted as metadata for
-`bpf_perf_event_read` only; ordinary key/value map helpers,
-`bpf_perf_event_output`, and `bpf_perf_event_read_value` remain unsupported and
-must return `UNKNOWN`.
+`bpf_perf_event_read` and `bpf_perf_event_read_value` only; ordinary key/value
+map helpers and `bpf_perf_event_output` remain unsupported and must return
+`UNKNOWN`.
 
 ## Stage Naming
 

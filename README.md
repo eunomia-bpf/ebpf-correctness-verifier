@@ -198,7 +198,9 @@ symbolic branch-record writes, `get_ns_current_pid_tgid` symbolic pid/tgid
 writes, `get_stackid` symbolic ids over stack-trace maps, cgroup membership
 symbolic results over cgroup-array maps, `ringbuf_query` symbolic snapshots
 over ringbuf maps,
-`perf_event_read` symbolic counters over perf-event arrays, `csum_diff`
+`perf_event_read` symbolic counters over perf-event arrays,
+`perf_event_read_value` / `perf_prog_read_value` fixed 24-byte symbolic value
+writes, `csum_diff`
 zero-length seed identity plus 4-byte modeled-memory diffs, and other
 read-only scalar helpers, plus
 unsupported-helper and unsupported-map `UNKNOWN` behavior.

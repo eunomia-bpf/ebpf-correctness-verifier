@@ -65,6 +65,14 @@ uint64_t compute_ringbuf_query_helper(uint64_t map_id, uint64_t flags,
                                       prog_state& ps);
 uint64_t compute_perf_event_read_helper(uint64_t map_id, uint64_t flags,
                                         prog_state& ps);
+uint64_t compute_perf_event_read_value_helper(uint64_t map_id, uint64_t flags,
+                                              uint64_t buf, uint64_t size,
+                                              prog_state& ps, simu_real& sr,
+                                              bool chk_safety);
+uint64_t compute_perf_prog_read_value_helper(uint64_t ctx, uint64_t buf,
+                                             uint64_t size, prog_state& ps,
+                                             simu_real& sr,
+                                             bool chk_safety);
 uint64_t compute_csum_diff_helper(uint64_t from, uint64_t from_size,
                                   uint64_t to, uint64_t to_size,
                                   uint64_t seed, prog_state& ps,
@@ -159,6 +167,17 @@ z3::expr predicate_ringbuf_query_helper(z3::expr addr_map, z3::expr flags,
                                         z3::expr out, smt_var& sv);
 z3::expr predicate_perf_event_read_helper(z3::expr addr_map, z3::expr flags,
                                           z3::expr out, smt_var& sv);
+z3::expr predicate_perf_event_read_value_helper(z3::expr addr_map,
+                                                z3::expr flags, z3::expr buf,
+                                                z3::expr size, z3::expr out,
+                                                smt_var& sv,
+                                                unsigned int block,
+                                                bool enable_addr_off);
+z3::expr predicate_perf_prog_read_value_helper(z3::expr ctx, z3::expr buf,
+                                               z3::expr size, z3::expr out,
+                                               smt_var& sv,
+                                               unsigned int block,
+                                               bool enable_addr_off);
 z3::expr predicate_csum_diff_helper(z3::expr from, z3::expr from_size,
                                     z3::expr to, z3::expr to_size,
                                     z3::expr seed, z3::expr out,
@@ -196,6 +215,7 @@ static constexpr unsigned int GET_STACK_MODELED_MAX_LEN = 16;
 static constexpr unsigned int GET_BRANCH_SNAPSHOT_MODELED_MAX_LEN = 16;
 static constexpr unsigned int READ_BRANCH_RECORDS_MODELED_ENTRY_LEN = 24;
 static constexpr unsigned int GET_NS_CURRENT_PID_TGID_MODELED_LEN = 8;
+static constexpr unsigned int PERF_EVENT_VALUE_MODELED_LEN = 24;
 static constexpr unsigned int SKB_LOAD_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int SKB_LOAD_BYTES_RELATIVE_START_MAC = 0;
 static constexpr unsigned int SKB_STORE_BYTES_MODELED_MAX_LEN = 16;
@@ -292,6 +312,14 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_perf_event_read:
       ps.reg_safety_chk(0, vector<int> {1, 2});
       return compute_perf_event_read_helper(r1, r2, ps);
+    case BPF_FUNC_perf_event_read_value:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
+      return compute_perf_event_read_value_helper(r1, r2, r3, r4, ps, sr,
+                                                  chk_safety);
+    case BPF_FUNC_perf_prog_read_value:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3});
+      return compute_perf_prog_read_value_helper(r1, r2, r3, ps, sr,
+                                                 chk_safety);
     case BPF_FUNC_csum_diff:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
       return compute_csum_diff_helper(r1, r2, r3, r4, r5, ps, sr, chk_safety);
@@ -894,6 +922,62 @@ uint64_t compute_perf_event_read_helper(uint64_t map_id, uint64_t flags,
     throw string("unsupported bpf_perf_event_read flags: " + to_string(flags));
   }
   return compute_symbolic_u64_helper(ps);
+}
+
+static uint64_t compute_perf_event_value_write_helper(
+    uint64_t buf, uint64_t size, int reg_type, prog_state& ps, simu_real& sr,
+    bool chk_safety, const string& helper_name) {
+  if (size != PERF_EVENT_VALUE_MODELED_LEN) {
+    throw string("unsupported " + helper_name + " size: " + to_string(size));
+  }
+
+  uint64_t real_addr_buf =
+      get_real_addr_by_simu(buf, ps._mem, sr, reg_type, size);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_buf, size, chk_safety, false,
+                                  stack_aligned_chk);
+
+  uint32_t words[6] = {
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+  };
+  for (uint64_t i = 0; i < size; i++) {
+    ((uint8_t*)real_addr_buf)[i] =
+        (uint8_t)((words[i / 4] >> (8 * (i % 4))) & 0xff);
+  }
+  return 0;
+}
+
+uint64_t compute_perf_event_read_value_helper(uint64_t map_id, uint64_t flags,
+                                              uint64_t buf, uint64_t size,
+                                              prog_state& ps, simu_real& sr,
+                                              bool chk_safety) {
+  if (map_id >= mem_t::maps_number() ||
+      mem_t::map_kernel_type((int)map_id) != BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+    throw string("unsupported BPF_FUNC_perf_event_read_value map; expected perf-event array map");
+  }
+  if (flags != BPF_F_CURRENT_CPU && flags >= mem_t::map_max_entries((int)map_id)) {
+    throw string("unsupported bpf_perf_event_read_value flags: " + to_string(flags));
+  }
+  return compute_perf_event_value_write_helper(
+      buf, size, ps.get_reg_type(3), ps, sr, chk_safety,
+      "bpf_perf_event_read_value");
+}
+
+uint64_t compute_perf_prog_read_value_helper(uint64_t ctx, uint64_t buf,
+                                             uint64_t size, prog_state& ps,
+                                             simu_real& sr,
+                                             bool chk_safety) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_perf_prog_read_value ctx; expected original context argument");
+  }
+  return compute_perf_event_value_write_helper(
+      buf, size, ps.get_reg_type(2), ps, sr, chk_safety,
+      "bpf_perf_prog_read_value");
 }
 
 uint64_t compute_csum_diff_helper(uint64_t from, uint64_t from_size,
@@ -2671,6 +2755,12 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
     return predicate_ringbuf_query_helper(r1, r2, r0, sv);
   } else if (bpf_helper_is_perf_event_read(func_id)) {
     return predicate_perf_event_read_helper(r1, r2, r0, sv);
+  } else if (bpf_helper_is_perf_event_read_value(func_id)) {
+    return predicate_perf_event_read_value_helper(r1, r2, r3, r4, r0, sv,
+                                                  block, enable_addr_off);
+  } else if (bpf_helper_is_perf_prog_read_value(func_id)) {
+    return predicate_perf_prog_read_value_helper(r1, r2, r3, r0, sv, block,
+                                                 enable_addr_off);
   } else if (bpf_helper_is_csum_diff(func_id)) {
     return predicate_csum_diff_helper(r1, r2, r3, r4, r5, r0, sv, block,
                                       enable_addr_off, is_win);
@@ -3035,6 +3125,70 @@ z3::expr predicate_perf_event_read_helper(z3::expr addr_map, z3::expr flags,
   }
 
   return perf_event_map && allowed_flags && predicate_symbolic_u64_helper(out, sv);
+}
+
+static z3::expr predicate_perf_event_value_write_helper(
+    z3::expr buf, z3::expr size, z3::expr out, smt_var& sv,
+    unsigned int block, bool enable_addr_off) {
+  z3::expr words[6] = {
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+  };
+  z3::expr f = (size == to_expr((uint64_t)PERF_EVENT_VALUE_MODELED_LEN)) &&
+               (out == to_expr((int64_t)0));
+  for (unsigned int i = 0; i < PERF_EVENT_VALUE_MODELED_LEN; i++) {
+    z3::expr byte = words[i / 4].extract(8 * (i % 4) + 7, 8 * (i % 4));
+    f = f && predicate_st_byte(byte, buf, to_expr((uint64_t)i), sv, block,
+                               Z3_true, false, enable_addr_off);
+  }
+  return f;
+}
+
+z3::expr predicate_perf_event_read_value_helper(z3::expr addr_map,
+                                                z3::expr flags, z3::expr buf,
+                                                z3::expr size, z3::expr out,
+                                                smt_var& sv,
+                                                unsigned int block,
+                                                bool enable_addr_off) {
+  vector<int> map_ids;
+  vector<z3::expr> map_id_path_conds;
+  sv.get_map_id(map_ids, map_id_path_conds, addr_map);
+  if (map_ids.size() == 0) {
+    throw string("unsupported BPF_FUNC_perf_event_read_value map; expected perf-event array map");
+  }
+
+  z3::expr perf_event_map = Z3_false;
+  z3::expr allowed_flags = Z3_false;
+  for (int i = 0; i < map_ids.size(); i++) {
+    if (mem_t::map_kernel_type(map_ids[i]) != BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+      continue;
+    }
+    z3::expr cond = map_id_path_conds[i];
+    perf_event_map = perf_event_map || cond;
+    z3::expr flags_for_map = (flags == to_expr((uint64_t)BPF_F_CURRENT_CPU));
+    for (unsigned int idx = 0; idx < mem_t::map_max_entries(map_ids[i]); idx++) {
+      flags_for_map = flags_for_map || (flags == to_expr((uint64_t)idx));
+    }
+    allowed_flags = allowed_flags || (cond && flags_for_map);
+  }
+
+  return perf_event_map && allowed_flags &&
+         predicate_perf_event_value_write_helper(buf, size, out, sv, block,
+                                                 enable_addr_off);
+}
+
+z3::expr predicate_perf_prog_read_value_helper(z3::expr ctx, z3::expr buf,
+                                               z3::expr size, z3::expr out,
+                                               smt_var& sv,
+                                               unsigned int block,
+                                               bool enable_addr_off) {
+  return (ctx == smt_input::reg_expr(1)) &&
+         predicate_perf_event_value_write_helper(buf, size, out, sv, block,
+                                                 enable_addr_off);
 }
 
 z3::expr predicate_csum_diff_helper(z3::expr from, z3::expr from_size,

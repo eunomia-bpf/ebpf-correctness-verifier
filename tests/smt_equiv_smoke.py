@@ -54,6 +54,8 @@ from ebpf_fixtures import (
     current_task_under_cgroup_mask,
     ringbuf_query_mask,
     perf_event_read_mask,
+    perf_event_read_value_first_byte_mask,
+    perf_prog_read_value_first_byte_mask,
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
@@ -279,6 +281,27 @@ def main(argv: list[str]) -> int:
         perf_event_read_current_cpu_b = tmp_path / "perf-event-read-current-cpu-b.ins"
         perf_event_read_bad_map = tmp_path / "perf-event-read-bad-map.ins"
         perf_event_read_bad_flags = tmp_path / "perf-event-read-bad-flags.ins"
+        perf_event_read_value_a = tmp_path / "perf-event-read-value-a.ins"
+        perf_event_read_value_b = tmp_path / "perf-event-read-value-b.ins"
+        perf_event_read_value_current_cpu_a = (
+            tmp_path / "perf-event-read-value-current-cpu-a.ins"
+        )
+        perf_event_read_value_current_cpu_b = (
+            tmp_path / "perf-event-read-value-current-cpu-b.ins"
+        )
+        perf_event_read_value_bad_map = tmp_path / "perf-event-read-value-bad-map.ins"
+        perf_event_read_value_bad_flags = (
+            tmp_path / "perf-event-read-value-bad-flags.ins"
+        )
+        perf_event_read_value_bad_size = (
+            tmp_path / "perf-event-read-value-bad-size.ins"
+        )
+        perf_prog_read_value_a = tmp_path / "perf-prog-read-value-a.ins"
+        perf_prog_read_value_b = tmp_path / "perf-prog-read-value-b.ins"
+        perf_prog_read_value_bad_ctx = tmp_path / "perf-prog-read-value-bad-ctx.ins"
+        perf_prog_read_value_bad_size = (
+            tmp_path / "perf-prog-read-value-bad-size.ins"
+        )
         perf_event_lookup_unsupported = tmp_path / "perf-event-lookup-unsupported.ins"
         csum_diff_a = tmp_path / "csum-diff-a.ins"
         csum_diff_b = tmp_path / "csum-diff-b.ins"
@@ -683,6 +706,37 @@ def main(argv: list[str]) -> int:
         )
         perf_event_read_bad_map.write_bytes(perf_event_read_mask(7))
         perf_event_read_bad_flags.write_bytes(perf_event_read_mask(7, flags=4))
+        perf_event_read_value_a.write_bytes(
+            perf_event_read_value_first_byte_mask(7)
+        )
+        perf_event_read_value_b.write_bytes(
+            perf_event_read_value_first_byte_mask(15 - 8)
+        )
+        perf_event_read_value_current_cpu_a.write_bytes(
+            perf_event_read_value_first_byte_mask(7, flags=BPF_F_CURRENT_CPU)
+        )
+        perf_event_read_value_current_cpu_b.write_bytes(
+            perf_event_read_value_first_byte_mask(15 - 8, flags=BPF_F_CURRENT_CPU)
+        )
+        perf_event_read_value_bad_map.write_bytes(
+            perf_event_read_value_first_byte_mask(7)
+        )
+        perf_event_read_value_bad_flags.write_bytes(
+            perf_event_read_value_first_byte_mask(7, flags=4)
+        )
+        perf_event_read_value_bad_size.write_bytes(
+            perf_event_read_value_first_byte_mask(7, size=16)
+        )
+        perf_prog_read_value_a.write_bytes(perf_prog_read_value_first_byte_mask(7))
+        perf_prog_read_value_b.write_bytes(
+            perf_prog_read_value_first_byte_mask(15 - 8)
+        )
+        perf_prog_read_value_bad_ctx.write_bytes(
+            perf_prog_read_value_first_byte_mask(7, original_ctx=False)
+        )
+        perf_prog_read_value_bad_size.write_bytes(
+            perf_prog_read_value_first_byte_mask(7, size=16)
+        )
         perf_event_lookup_unsupported.write_bytes(map_lookup_only())
         csum_diff_a.write_bytes(csum_diff_seed_mask(255))
         csum_diff_b.write_bytes(csum_diff_seed_mask(255))
@@ -1087,6 +1141,78 @@ def main(argv: list[str]) -> int:
         ]:
             code, payload, stderr = run_case(
                 tool, bad_perf_event, bad_perf_event, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        for old_path, new_path in [
+            (perf_event_read_value_a, perf_event_read_value_b),
+            (
+                perf_event_read_value_current_cpu_a,
+                perf_event_read_value_current_cpu_b,
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, old_path, new_path, perf_event_map_meta, desc
+            )
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, ret0, perf_event_read_value_a, perf_event_map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_perf_event_value, map_path, expected_reason in [
+            (
+                perf_event_read_value_bad_map,
+                map_meta,
+                "unsupported BPF_FUNC_perf_event_read_value map",
+            ),
+            (
+                perf_event_read_value_bad_flags,
+                perf_event_map_meta,
+                "unsupported bpf_perf_event_read_value flags",
+            ),
+            (
+                perf_event_read_value_bad_size,
+                perf_event_map_meta,
+                "unsupported bpf_perf_event_read_value size",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_perf_event_value, bad_perf_event_value, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, perf_prog_read_value_a, perf_prog_read_value_b, maps, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, ret0, perf_prog_read_value_a, maps, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_perf_prog_value, expected_reason in [
+            (
+                perf_prog_read_value_bad_ctx,
+                "unsupported BPF_FUNC_perf_prog_read_value ctx",
+            ),
+            (
+                perf_prog_read_value_bad_size,
+                "unsupported bpf_perf_prog_read_value size",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_perf_prog_value, bad_perf_prog_value, maps, desc
             )
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload

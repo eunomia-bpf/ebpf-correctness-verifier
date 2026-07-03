@@ -17,6 +17,12 @@ struct bpf_pidns_info {
   __u32 tgid;
 };
 
+struct bpf_perf_event_value {
+  __u64 counter;
+  __u64 enabled;
+  __u64 running;
+};
+
 #define BPF_MAP_TYPE_HASH 1
 #define BPF_MAP_TYPE_ARRAY 2
 #define BPF_MAP_TYPE_PERF_EVENT_ARRAY 4
@@ -56,6 +62,12 @@ static __u64 (*bpf_get_current_uid_gid)(void) = (void *)15;
 static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
 static __u32 (*bpf_get_cgroup_classid)(void *ctx) = (void *)17;
 static __u64 (*bpf_perf_event_read)(void *map, __u64 flags) = (void *)22;
+static long (*bpf_perf_event_read_value)(void *map, __u64 flags,
+                                         struct bpf_perf_event_value *buf,
+                                         __u32 buf_size) = (void *)55;
+static long (*bpf_perf_prog_read_value)(void *ctx,
+                                        struct bpf_perf_event_value *buf,
+                                        __u32 buf_size) = (void *)56;
 static __u32 (*bpf_get_route_realm)(void *ctx) = (void *)24;
 static long (*bpf_skb_under_cgroup)(void *ctx, void *map, __u32 index) =
     (void *)33;

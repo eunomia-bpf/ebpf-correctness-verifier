@@ -126,6 +126,8 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_get_stackid,
   BPF_FUNC_ringbuf_query,
   BPF_FUNC_perf_event_read,
+  BPF_FUNC_perf_event_read_value,
+  BPF_FUNC_perf_prog_read_value,
   BPF_FUNC_csum_diff,
   BPF_FUNC_get_numa_node_id,
   BPF_FUNC_get_current_task,

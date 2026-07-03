@@ -1737,6 +1737,14 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["perf_event_read_value"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["perf_prog_read_value"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["csum_diff"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1917,7 +1925,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
+            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read/read_value",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2034,6 +2042,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "unsupported perf_event_read map types or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported perf_event_read_value map types, flags, or sizes outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported perf_prog_read_value ctx arguments or sizes outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2208,11 +2224,19 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "perf_event_read_value perf-event-array fixed bpf_perf_event_value symbolic-copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "perf_prog_read_value original-ctx fixed bpf_perf_event_value symbolic-copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "csum_diff zero-length seed identity and 4-byte modeled-memory diff equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read/read_value",
             result["known_gaps"],
         )
         self.assertIn("CO-RE relocation modeling", result["known_gaps"])
@@ -2274,6 +2298,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_perf_event_read map types other than BPF_MAP_TYPE_PERF_EVENT_ARRAY, flags outside in-bounds indices or BPF_F_CURRENT_CPU, exact counter values, and ABI error/counter coupling",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_perf_event_read_value map types other than BPF_MAP_TYPE_PERF_EVENT_ARRAY, flags outside in-bounds indices or BPF_F_CURRENT_CPU, sizes other than static 24-byte bpf_perf_event_value, destination pointers outside modeled memory, exact counter/enabled/running values, and ABI error coupling",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_perf_prog_read_value arguments other than the original perf event context, sizes other than static 24-byte bpf_perf_event_value, destination pointers outside modeled memory, exact counter/enabled/running values, and ABI error coupling",
             result["known_gaps"],
         )
         self.assertIn(

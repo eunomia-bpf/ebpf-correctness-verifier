@@ -430,6 +430,14 @@ static inline bool bpf_helper_is_perf_event_read(int func_id) {
   return func_id == BPF_FUNC_perf_event_read;
 }
 
+static inline bool bpf_helper_is_perf_event_read_value(int func_id) {
+  return func_id == BPF_FUNC_perf_event_read_value;
+}
+
+static inline bool bpf_helper_is_perf_prog_read_value(int func_id) {
+  return func_id == BPF_FUNC_perf_prog_read_value;
+}
+
 static inline bool bpf_helper_is_csum_diff(int func_id) {
   return func_id == BPF_FUNC_csum_diff;
 }
@@ -489,6 +497,10 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
   }
   if (bpf_helper_is_perf_event_read(func_id)) {
     return 2;
+  }
+  if (bpf_helper_is_perf_event_read_value(func_id) ||
+      bpf_helper_is_perf_prog_read_value(func_id)) {
+    return 6;
   }
   if (bpf_helper_returns_symbolic_u32(func_id)) {
     return 1;
