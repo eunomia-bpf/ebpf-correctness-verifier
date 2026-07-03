@@ -291,6 +291,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(ktime_get_coarse_ns)
       MAPPER(get_func_ip)
       MAPPER(get_attach_cookie)
+      MAPPER(xdp_get_buff_len)
       MAPPER(ktime_get_tai_ns)
       MAPPER(tail_call)
       MAPPER(redirect)
@@ -1135,6 +1136,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_ktime_get_coarse_ns: return;
         case BPF_FUNC_get_func_ip: regs = {1}; return;
         case BPF_FUNC_get_attach_cookie: regs = {1}; return;
+        case BPF_FUNC_xdp_get_buff_len: regs = {1}; return;
         case BPF_FUNC_ktime_get_tai_ns: return;
         case BPF_FUNC_tail_call: regs = {1, 2, 3}; return;
         case BPF_FUNC_redirect: regs = {1, 2}; return;

@@ -45,6 +45,7 @@ from ebpf_fixtures import (
     numa_node_id_mask,
     socket_cookie_mask,
     socket_uid_mask,
+    xdp_get_buff_len_mask,
     packet_byte,
     probe_read_stack_u32,
     prandom_mask,
@@ -227,6 +228,9 @@ def main(argv: list[str]) -> int:
         socket_uid_a = tmp_path / "socket-uid-a.ins"
         socket_uid_b = tmp_path / "socket-uid-b.ins"
         socket_uid_bad_ctx = tmp_path / "socket-uid-bad-ctx.ins"
+        xdp_buff_len_a = tmp_path / "xdp-buff-len-a.ins"
+        xdp_buff_len_b = tmp_path / "xdp-buff-len-b.ins"
+        xdp_buff_len_bad_ctx = tmp_path / "xdp-buff-len-bad-ctx.ins"
         func_ip_a = tmp_path / "func-ip-a.ins"
         func_ip_b = tmp_path / "func-ip-b.ins"
         attach_cookie_a = tmp_path / "attach-cookie-a.ins"
@@ -359,6 +363,11 @@ def main(argv: list[str]) -> int:
         socket_uid_a.write_bytes(socket_uid_mask(255))
         socket_uid_b.write_bytes(socket_uid_mask(255))
         socket_uid_bad_ctx.write_bytes(socket_uid_mask(255, original_ctx=False))
+        xdp_buff_len_a.write_bytes(xdp_get_buff_len_mask(255))
+        xdp_buff_len_b.write_bytes(xdp_get_buff_len_mask(255))
+        xdp_buff_len_bad_ctx.write_bytes(
+            xdp_get_buff_len_mask(255, original_ctx=False)
+        )
         func_ip_a.write_bytes(func_ip_mask(255))
         func_ip_b.write_bytes(func_ip_mask(255))
         attach_cookie_a.write_bytes(attach_cookie_mask(255))
@@ -494,6 +503,7 @@ def main(argv: list[str]) -> int:
             (netns_a, netns_b),
             (socket_cookie_a, socket_cookie_b),
             (socket_uid_a, socket_uid_b),
+            (xdp_buff_len_a, xdp_buff_len_b),
             (func_ip_a, func_ip_b),
             (attach_cookie_a, attach_cookie_b),
             (ancestor_cgroup_a, ancestor_cgroup_b),
@@ -550,6 +560,13 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported BPF_FUNC_get_socket_uid ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, xdp_buff_len_bad_ctx, xdp_buff_len_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_xdp_get_buff_len ctx" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, attach_cookie_bad_ctx, attach_cookie_bad_ctx, maps, desc

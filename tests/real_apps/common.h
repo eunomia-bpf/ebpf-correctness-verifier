@@ -61,6 +61,7 @@ static __u64 (*bpf_get_current_task_btf)(void) = (void *)158;
 static __u64 (*bpf_ktime_get_coarse_ns)(void) = (void *)160;
 static __u64 (*bpf_get_func_ip)(void *ctx) = (void *)173;
 static __u64 (*bpf_get_attach_cookie)(void *ctx) = (void *)174;
+static __u64 (*bpf_xdp_get_buff_len)(void *ctx) = (void *)188;
 static void *(*bpf_map_lookup_percpu_elem)(void *map, const void *key,
                                            __u32 cpu) = (void *)195;
 static __u64 (*bpf_ktime_get_tai_ns)(void) = (void *)208;

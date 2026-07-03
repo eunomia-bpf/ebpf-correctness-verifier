@@ -1647,6 +1647,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["xdp_get_buff_len"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["skb_cgroup_id"]["status"],
             "modeled-subset",
         )
@@ -1744,6 +1748,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported xdp_get_buff_len ctx arguments outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_func_ip/get_attach_cookie ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1811,6 +1819,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "xdp_get_buff_len original-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_func_ip/get_attach_cookie original-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1869,6 +1881,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_socket_cookie and bpf_get_socket_uid arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_xdp_get_buff_len arguments other than the original XDP context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "xdp_get_buff_len packet-length range and data/data_end relation constraints",
             result["known_gaps"],
         )
         self.assertIn(

@@ -143,6 +143,7 @@ The current modeled helper set is:
 - `bpf_get_hash_recalc` for original skb context arguments;
 - `bpf_get_socket_cookie` for original context arguments;
 - `bpf_get_socket_uid` for original context arguments;
+- `bpf_xdp_get_buff_len` for original XDP context arguments;
 - `bpf_skb_cgroup_id` for original skb context arguments;
 - `bpf_skb_ancestor_cgroup_id` for original skb context arguments and
   statically visible ancestor level 0;
@@ -176,10 +177,12 @@ does not yet encode task lifetime, BTF task type, or dereference semantics;
 programs that dereference the returned pointer require separate modeled memory
 support.
 
-`bpf_get_netns_cookie`, `bpf_get_socket_cookie`, `bpf_get_func_ip`, and
-`bpf_get_attach_cookie` are modeled as symbolic 64-bit scalars only when `R1`
-is the original program context argument. `bpf_get_socket_uid` uses the same
-context restriction with a zero-extended symbolic 32-bit return.
+`bpf_get_netns_cookie`, `bpf_get_socket_cookie`, `bpf_get_func_ip`,
+`bpf_get_attach_cookie`, and `bpf_xdp_get_buff_len` are modeled as symbolic
+64-bit scalars only when `R1` is the original program context argument.
+`bpf_xdp_get_buff_len` does not yet constrain the return against packet
+`data`/`data_end` bounds. `bpf_get_socket_uid` uses the same context
+restriction with a zero-extended symbolic 32-bit return.
 `bpf_get_hash_recalc`, `bpf_get_cgroup_classid`, `bpf_get_route_realm`, and
 `bpf_skb_cgroup_classid` follow the same restriction for the original skb
 context with zero-extended symbolic 32-bit returns. `bpf_skb_cgroup_id` uses

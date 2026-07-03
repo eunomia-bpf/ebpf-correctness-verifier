@@ -57,6 +57,7 @@ BPF_FUNC_GET_CURRENT_TASK_BTF = 158
 BPF_FUNC_KTIME_GET_COARSE_NS = 160
 BPF_FUNC_GET_FUNC_IP = 173
 BPF_FUNC_GET_ATTACH_COOKIE = 174
+BPF_FUNC_XDP_GET_BUFF_LEN = 188
 BPF_FUNC_MAP_LOOKUP_PERCPU_ELEM = 195
 BPF_FUNC_KTIME_GET_TAI_NS = 208
 
@@ -382,6 +383,10 @@ def socket_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
 
 def socket_uid_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_GET_SOCKET_UID, mask, original_ctx)
+
+
+def xdp_get_buff_len_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_XDP_GET_BUFF_LEN, mask, original_ctx)
 
 
 def func_ip_mask(mask: int, original_ctx: bool = True) -> bytes:

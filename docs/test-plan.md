@@ -42,8 +42,8 @@ runs CTest. CTest covers:
   scalar helpers including modern ktime helpers, `map_lookup_percpu_elem` CPU-0
   lookup, `get_current_task`, `get_current_task_btf`,
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
-  `get_socket_uid`, `get_func_ip`, and `get_attach_cookie` original-context
-  lookups,
+  `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, and
+  `get_attach_cookie` original-context lookups,
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
   bounded `probe_read` copies, concrete counterexamples, and unsupported-helper
@@ -102,6 +102,7 @@ invocations, and emits:
   equivalence;
 - `get_socket_cookie` and `get_socket_uid` original-context symbolic scalar
   equivalence;
+- `xdp_get_buff_len` original-XDP-context symbolic scalar equivalence;
 - `get_func_ip` and `get_attach_cookie` original-context symbolic scalar
   equivalence;
 - `get_current_task` symbolic pointer equivalence;
@@ -138,6 +139,9 @@ The current test suite does not prove support for:
   or ancestor levels other than 0;
 - `bpf_get_socket_cookie` and `bpf_get_socket_uid` arguments other than the
   original context;
+- `bpf_xdp_get_buff_len` arguments other than the original XDP context;
+- `xdp_get_buff_len` packet-length range and `data`/`data_end` relation
+  constraints;
 - `bpf_get_func_ip` and `bpf_get_attach_cookie` arguments other than the
   original context;
 - `bpf_get_current_ancestor_cgroup_id` levels other than 0;
