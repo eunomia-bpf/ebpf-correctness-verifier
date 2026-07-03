@@ -387,6 +387,10 @@ static inline bool bpf_helper_is_get_branch_snapshot(int func_id) {
   return func_id == BPF_FUNC_get_branch_snapshot;
 }
 
+static inline bool bpf_helper_is_read_branch_records(int func_id) {
+  return func_id == BPF_FUNC_read_branch_records;
+}
+
 static inline bool bpf_helper_is_get_stackid(int func_id) {
   return func_id == BPF_FUNC_get_stackid;
 }
@@ -427,6 +431,9 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
   }
   if (bpf_helper_is_get_branch_snapshot(func_id)) {
     return 6;
+  }
+  if (bpf_helper_is_read_branch_records(func_id)) {
+    return 8;
   }
   if (bpf_helper_is_get_stackid(func_id)) {
     return 2;

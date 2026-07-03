@@ -138,6 +138,7 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_get_stack,
   BPF_FUNC_copy_from_user,
   BPF_FUNC_jiffies64,
+  BPF_FUNC_read_branch_records,
   BPF_FUNC_get_netns_cookie,
   BPF_FUNC_ktime_get_boot_ns,
   BPF_FUNC_skb_cgroup_id,

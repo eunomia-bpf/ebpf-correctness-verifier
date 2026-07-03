@@ -127,6 +127,8 @@ invocations, and emits:
   bounded symbolic string-copy equivalence;
 - `get_stack` original-context bounded symbolic stack-copy equivalence;
 - `get_branch_snapshot` bounded symbolic branch-entry copy equivalence;
+- `read_branch_records` original-context single-entry symbolic branch-record
+  copy equivalence;
 - `get_stackid` original-context stack-trace-map symbolic id equivalence;
 - `csum_diff` zero-length seed identity and 4-byte modeled-memory diff
   equivalence;
@@ -150,12 +152,14 @@ The current test suite does not prove support for:
   `probe_read`/`copy_from_user` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
-  `probe_read_str`/`get_stack`/`get_branch_snapshot` symbolic writes,
+  `probe_read_str`/`get_stack`/`get_branch_snapshot`/`read_branch_records`
+  symbolic writes,
   `get_stackid` symbolic ids, and `csum_diff` zero-length plus 4-byte
   modeled-memory diff;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
-  `get_branch_snapshot` symbolic writes, `get_stackid` stack-trace-map ids,
+  `get_branch_snapshot`/`read_branch_records` symbolic writes,
+  `get_stackid` stack-trace-map ids,
   `csum_diff` zero-length plus 4-byte modeled-memory diff,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
@@ -204,6 +208,10 @@ The current test suite does not prove support for:
 - `bpf_get_branch_snapshot` flags other than 0, exact branch records, hardware
   availability, exact return length/error coupling, and sizes outside 1..16
   bytes;
+- `bpf_read_branch_records` arguments other than the original perf event
+  context, flags other than 0, exact branch records, hardware availability,
+  size-query flags, exact return length/error coupling, and sizes other than
+  one 24-byte entry;
 - `bpf_get_stackid` arguments other than the original context, map types other
   than `BPF_MAP_TYPE_STACK_TRACE`, flags other than 0, stack trace contents,
   and exact return id/error coupling;

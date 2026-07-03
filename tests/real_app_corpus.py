@@ -284,6 +284,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="perf_read_branch_records_equivalent",
+        old_source="perf_read_branch_records_old.c",
+        new_source="perf_read_branch_records_new.c",
+        expected="PASS",
+        section="perf_event",
+    ),
+    CorpusCase(
         name="tp_get_stackid_equivalent",
         old_source="tp_get_stackid_old.c",
         new_source="tp_get_stackid_new.c",

@@ -170,6 +170,7 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t probe_read_str_max_len = 16;
   static constexpr uint64_t get_stack_max_len = 16;
   static constexpr uint64_t get_branch_snapshot_max_len = 16;
+  static constexpr uint64_t read_branch_records_entry_len = 24;
   static constexpr uint64_t csum_diff_identity_len = 0;
   static constexpr uint64_t csum_diff_modeled_word_len = 4;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
@@ -281,6 +282,17 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           }
           if (!has_const[3] || const_val[3] != 0) {
             throw string("unsupported bpf_get_branch_snapshot flags; expected constant 0");
+          }
+        } else if (bpf_helper_is_read_branch_records(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_read_branch_records ctx; expected original context argument");
+          }
+          if (!has_const[3] ||
+              const_val[3] != read_branch_records_entry_len) {
+            throw string("unsupported bpf_read_branch_records size; expected constant single 24-byte branch entry");
+          }
+          if (!has_const[4] || const_val[4] != 0) {
+            throw string("unsupported bpf_read_branch_records flags; expected constant 0");
           }
         } else if (bpf_helper_is_get_stackid(insn._imm)) {
           if (!has_original_ctx[1]) {

@@ -144,6 +144,9 @@ The current modeled helper set is:
   visible 1..16-byte symbolic writes into modeled destination memory;
 - `bpf_get_branch_snapshot` for flags 0 and statically visible 1..16-byte
   symbolic branch-entry writes into modeled destination memory;
+- `bpf_read_branch_records` for original perf-event context arguments, flags
+  0, and one statically visible 24-byte symbolic branch-entry write into
+  modeled destination memory;
 - `bpf_get_stackid` for original context arguments, statically visible
   `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0;
 - `bpf_csum_diff` for statically visible 0-byte buffers and statically visible
@@ -264,6 +267,18 @@ value. It intentionally does not encode exact branch records, hardware
 availability, or the exact relation between return length, error values, and
 written bytes. Dynamic sizes, static sizes outside 1..16, and nonzero flags
 remain unsupported and must return `UNKNOWN`.
+
+`bpf_read_branch_records` is modeled for original perf-event context
+arguments, flags 0, and a destination size of exactly 24 bytes, matching one
+`struct perf_branch_entry` in the local UAPI layout. The raw loader requires
+`R1` to remain the original context, `R3` to be constant 24, and `R4` to be
+constant 0. The SMT model writes one symbolic branch record, shared across old
+and new programs by call sequence, into the `R2` destination buffer and returns
+a shared symbolic signed 64-bit value. It intentionally does not encode exact
+branch records, record counts beyond one entry, hardware availability,
+size-query flags, or the exact relation between return length, error values,
+and written bytes. Modified contexts, dynamic sizes, static sizes other than
+24, and nonzero flags remain unsupported and must return `UNKNOWN`.
 
 `bpf_get_stackid` is modeled for the original context argument, statically
 visible `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0. The raw loader requires

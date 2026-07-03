@@ -38,6 +38,7 @@ from ebpf_fixtures import (
     attach_cookie_mask,
     func_ip_mask,
     get_branch_snapshot_first_byte_mask,
+    read_branch_records_first_byte_mask,
     get_stack_first_byte_mask,
     get_stackid_mask,
     hash_recalc_mask,
@@ -215,6 +216,11 @@ def main(argv: list[str]) -> int:
         branch_snapshot_b = tmp_path / "branch-snapshot-b.ins"
         branch_snapshot_bad_size = tmp_path / "branch-snapshot-bad-size.ins"
         branch_snapshot_bad_flags = tmp_path / "branch-snapshot-bad-flags.ins"
+        read_branch_records_a = tmp_path / "read-branch-records-a.ins"
+        read_branch_records_b = tmp_path / "read-branch-records-b.ins"
+        read_branch_records_bad_ctx = tmp_path / "read-branch-records-bad-ctx.ins"
+        read_branch_records_bad_size = tmp_path / "read-branch-records-bad-size.ins"
+        read_branch_records_bad_flags = tmp_path / "read-branch-records-bad-flags.ins"
         get_stackid_a = tmp_path / "get-stackid-a.ins"
         get_stackid_b = tmp_path / "get-stackid-b.ins"
         get_stackid_bad_ctx = tmp_path / "get-stackid-bad-ctx.ins"
@@ -527,6 +533,17 @@ def main(argv: list[str]) -> int:
         )
         branch_snapshot_bad_flags.write_bytes(
             get_branch_snapshot_first_byte_mask(7, flags=1)
+        )
+        read_branch_records_a.write_bytes(read_branch_records_first_byte_mask(7))
+        read_branch_records_b.write_bytes(read_branch_records_first_byte_mask(7))
+        read_branch_records_bad_ctx.write_bytes(
+            read_branch_records_first_byte_mask(7, original_ctx=False)
+        )
+        read_branch_records_bad_size.write_bytes(
+            read_branch_records_first_byte_mask(7, size=16)
+        )
+        read_branch_records_bad_flags.write_bytes(
+            read_branch_records_first_byte_mask(7, flags=1)
         )
         get_stackid_a.write_bytes(get_stackid_mask(7))
         get_stackid_b.write_bytes(get_stackid_mask(7))
@@ -850,6 +867,7 @@ def main(argv: list[str]) -> int:
             (comm_small_a, comm_small_b),
             (get_stack_a, get_stack_b),
             (branch_snapshot_a, branch_snapshot_b),
+            (read_branch_records_a, read_branch_records_b),
             *[(copy_path, copy_path) for copy_path, _, _ in probe_read_str_variants],
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
@@ -965,6 +983,10 @@ def main(argv: list[str]) -> int:
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
 
+        code, payload, stderr = run_case(tool, read_branch_records_a, ret1, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
         for bad_get_stack, expected_reason in [
             (get_stack_bad_ctx, "unsupported BPF_FUNC_get_stack ctx"),
             (get_stack_bad_size, "unsupported bpf_get_stack size"),
@@ -989,6 +1011,27 @@ def main(argv: list[str]) -> int:
         ]:
             code, payload, stderr = run_case(
                 tool, bad_branch_snapshot, bad_branch_snapshot, maps, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        for bad_read_branch_records, expected_reason in [
+            (
+                read_branch_records_bad_ctx,
+                "unsupported BPF_FUNC_read_branch_records ctx",
+            ),
+            (
+                read_branch_records_bad_size,
+                "unsupported bpf_read_branch_records size",
+            ),
+            (
+                read_branch_records_bad_flags,
+                "unsupported bpf_read_branch_records flags",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_read_branch_records, bad_read_branch_records, maps, desc
             )
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload

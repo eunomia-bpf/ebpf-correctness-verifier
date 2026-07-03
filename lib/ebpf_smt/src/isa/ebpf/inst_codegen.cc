@@ -38,6 +38,10 @@ uint64_t compute_get_stack_helper(uint64_t ctx, uint64_t dst, uint64_t size,
 uint64_t compute_get_branch_snapshot_helper(uint64_t entries, uint64_t size,
                                             uint64_t flags, prog_state& ps,
                                             simu_real& sr, bool chk_safety);
+uint64_t compute_read_branch_records_helper(uint64_t ctx, uint64_t buf,
+                                            uint64_t size, uint64_t flags,
+                                            prog_state& ps, simu_real& sr,
+                                            bool chk_safety);
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
                                     uint64_t flags, prog_state& ps);
 uint64_t compute_csum_diff_helper(uint64_t from, uint64_t from_size,
@@ -101,6 +105,11 @@ z3::expr predicate_get_branch_snapshot_helper(z3::expr entries, z3::expr size,
                                               z3::expr flags, z3::expr out,
                                               smt_var& sv, unsigned int block,
                                               bool enable_addr_off);
+z3::expr predicate_read_branch_records_helper(z3::expr ctx, z3::expr buf,
+                                              z3::expr size, z3::expr flags,
+                                              z3::expr out, smt_var& sv,
+                                              unsigned int block,
+                                              bool enable_addr_off);
 z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
                                       z3::expr flags, z3::expr out,
                                       smt_var& sv);
@@ -139,6 +148,7 @@ static constexpr unsigned int PROBE_READ_MODELED_LEN = 4;
 static constexpr unsigned int PROBE_READ_STR_MODELED_MAX_LEN = 16;
 static constexpr unsigned int GET_STACK_MODELED_MAX_LEN = 16;
 static constexpr unsigned int GET_BRANCH_SNAPSHOT_MODELED_MAX_LEN = 16;
+static constexpr unsigned int READ_BRANCH_RECORDS_MODELED_ENTRY_LEN = 24;
 static constexpr unsigned int SKB_LOAD_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int SKB_LOAD_BYTES_RELATIVE_START_MAC = 0;
 static constexpr unsigned int SKB_STORE_BYTES_MODELED_MAX_LEN = 16;
@@ -205,6 +215,10 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_get_branch_snapshot:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_get_branch_snapshot_helper(r1, r2, r3, ps, sr,
+                                                chk_safety);
+    case BPF_FUNC_read_branch_records:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
+      return compute_read_branch_records_helper(r1, r2, r3, r4, ps, sr,
                                                 chk_safety);
     case BPF_FUNC_get_stackid:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
@@ -604,6 +618,45 @@ uint64_t compute_get_branch_snapshot_helper(uint64_t entries, uint64_t size,
   };
   for (uint64_t i = 0; i < size; i++) {
     ((uint8_t*)real_addr_entries)[i] =
+        (uint8_t)((words[i / 4] >> (8 * (i % 4))) & 0xff);
+  }
+  uint64_t low = ps.get_next_random_u32();
+  uint64_t high = ps.get_next_random_u32();
+  return (high << 32) | low;
+}
+
+uint64_t compute_read_branch_records_helper(uint64_t ctx, uint64_t buf,
+                                            uint64_t size, uint64_t flags,
+                                            prog_state& ps, simu_real& sr,
+                                            bool chk_safety) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_read_branch_records ctx; expected original context argument");
+  }
+  if (size != READ_BRANCH_RECORDS_MODELED_ENTRY_LEN) {
+    throw string("unsupported bpf_read_branch_records size: " +
+                 to_string(size));
+  }
+  if (flags != 0) {
+    throw string("unsupported bpf_read_branch_records flags: " +
+                 to_string(flags));
+  }
+
+  uint64_t real_addr_buf =
+      get_real_addr_by_simu(buf, ps._mem, sr, ps.get_reg_type(2), size);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_buf, size, chk_safety, false,
+                                  stack_aligned_chk);
+
+  uint32_t words[6] = {
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+      ps.get_next_random_u32(),
+  };
+  for (uint64_t i = 0; i < size; i++) {
+    ((uint8_t*)real_addr_buf)[i] =
         (uint8_t)((words[i / 4] >> (8 * (i % 4))) & 0xff);
   }
   uint64_t low = ps.get_next_random_u32();
@@ -2379,6 +2432,9 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (bpf_helper_is_get_branch_snapshot(func_id)) {
     return predicate_get_branch_snapshot_helper(r1, r2, r3, r0, sv, block,
                                                 enable_addr_off);
+  } else if (bpf_helper_is_read_branch_records(func_id)) {
+    return predicate_read_branch_records_helper(r1, r2, r3, r4, r0, sv, block,
+                                                enable_addr_off);
   } else if (bpf_helper_is_get_stackid(func_id)) {
     return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
   } else if (bpf_helper_is_csum_diff(func_id)) {
@@ -2557,6 +2613,33 @@ z3::expr predicate_get_branch_snapshot_helper(z3::expr entries, z3::expr size,
          allowed_size &&
          predicate_probe_read_str_helper(entries, size, out, sv, block,
                                          enable_addr_off);
+}
+
+z3::expr predicate_read_branch_records_helper(z3::expr ctx, z3::expr buf,
+                                              z3::expr size, z3::expr flags,
+                                              z3::expr out, smt_var& sv,
+                                              unsigned int block,
+                                              bool enable_addr_off) {
+  z3::expr words[6] = {
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+      sv.get_next_random_u32(),
+  };
+  z3::expr low = sv.get_next_random_u32();
+  z3::expr high = sv.get_next_random_u32();
+  z3::expr f = (ctx == smt_input::reg_expr(1)) &&
+               (flags == to_expr((uint64_t)0)) &&
+               (size == to_expr((uint64_t)READ_BRANCH_RECORDS_MODELED_ENTRY_LEN)) &&
+               (out == z3::concat(high, low));
+  for (unsigned int i = 0; i < READ_BRANCH_RECORDS_MODELED_ENTRY_LEN; i++) {
+    z3::expr byte = words[i / 4].extract(8 * (i % 4) + 7, 8 * (i % 4));
+    f = f && predicate_st_byte(byte, buf, to_expr((uint64_t)i), sv, block,
+                               Z3_true, false, enable_addr_off);
+  }
+  return f;
 }
 
 z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,

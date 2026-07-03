@@ -1633,6 +1633,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["read_branch_records"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1840,6 +1844,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported read_branch_records ctx, size, or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_stackid ctx, map, or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1967,6 +1975,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "read_branch_records original-ctx single-entry symbolic branch-record copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_stackid original-ctx stack-trace-map symbolic id equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -2009,6 +2021,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_branch_snapshot flags other than 0, exact branch records, hardware availability, exact return length/error coupling, and sizes outside 1..16 bytes",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_read_branch_records arguments other than the original perf event context, flags other than 0, exact branch records, hardware availability, size-query flags, exact return length/error coupling, and sizes other than one 24-byte entry",
             result["known_gaps"],
         )
         self.assertIn(
