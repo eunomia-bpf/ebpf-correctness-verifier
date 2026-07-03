@@ -18,6 +18,7 @@ from ebpf_fixtures import (
     BPF_MAP_TYPE_PERF_EVENT_ARRAY,
     BPF_MAP_TYPE_PERCPU_ARRAY,
     BPF_MAP_TYPE_PERCPU_HASH,
+    BPF_MAP_TYPE_PROG_ARRAY,
     BPF_MAP_TYPE_CGROUP_ARRAY,
     BPF_MAP_TYPE_QUEUE,
     BPF_MAP_TYPE_RINGBUF,
@@ -97,6 +98,7 @@ from ebpf_fixtures import (
     ktime_tai_mask,
     smp_processor_id_mask,
     set_retval_call,
+    tail_call,
     trace_printk,
 )
 
@@ -268,6 +270,14 @@ def main(argv: list[str]) -> int:
         current_task_under_cgroup_bad_index = (
             tmp_path / "current-task-under-cgroup-bad-index.ins"
         )
+        prog_array_map_meta = tmp_path / "prog-array-map.maps"
+        tail_call_a = tmp_path / "tail-call-a.ins"
+        tail_call_b = tmp_path / "tail-call-b.ins"
+        tail_call_index1 = tmp_path / "tail-call-index1.ins"
+        tail_call_bad_ctx = tmp_path / "tail-call-bad-ctx.ins"
+        tail_call_bad_map = tmp_path / "tail-call-bad-map.ins"
+        tail_call_bad_index = tmp_path / "tail-call-bad-index.ins"
+        prog_array_lookup_unsupported = tmp_path / "prog-array-lookup-unsupported.ins"
         ringbuf_map_meta = tmp_path / "ringbuf-map.maps"
         ringbuf_query_a = tmp_path / "ringbuf-query-a.ins"
         ringbuf_query_b = tmp_path / "ringbuf-query-b.ins"
@@ -505,6 +515,10 @@ def main(argv: list[str]) -> int:
             f"map0 {{ type = {BPF_MAP_TYPE_CGROUP_ARRAY}, key_size = 4, "
             "value_size = 4, max_entries = 1, fd = 0 }\n"
         )
+        prog_array_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_PROG_ARRAY}, key_size = 4, "
+            "value_size = 4, max_entries = 2, fd = 0 }\n"
+        )
         ringbuf_map_meta.write_text(
             f"map0 {{ type = {BPF_MAP_TYPE_RINGBUF}, key_size = 0, "
             "value_size = 0, max_entries = 4096, fd = 0 }\n"
@@ -691,6 +705,13 @@ def main(argv: list[str]) -> int:
         current_task_under_cgroup_bad_index.write_bytes(
             current_task_under_cgroup_mask(7, index=1)
         )
+        tail_call_a.write_bytes(tail_call(0))
+        tail_call_b.write_bytes(tail_call(0))
+        tail_call_index1.write_bytes(tail_call(1))
+        tail_call_bad_ctx.write_bytes(tail_call(0, original_ctx=False))
+        tail_call_bad_map.write_bytes(tail_call(0))
+        tail_call_bad_index.write_bytes(tail_call(2))
+        prog_array_lookup_unsupported.write_bytes(map_lookup_only())
         ringbuf_query_a.write_bytes(ringbuf_query_mask(7))
         ringbuf_query_b.write_bytes(ringbuf_query_mask(15 - 8))
         ringbuf_query_bad_map.write_bytes(ringbuf_query_mask(7))
@@ -1065,6 +1086,51 @@ def main(argv: list[str]) -> int:
         ]:
             code, payload, stderr = run_case(
                 tool, bad_cgroup_helper, bad_cgroup_helper, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, tail_call_a, tail_call_b, prog_array_map_meta, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        for old_path, new_path in [
+            (tail_call_a, tail_call_index1),
+            (tail_call_a, ret0),
+        ]:
+            code, payload, stderr = run_case(
+                tool, old_path, new_path, prog_array_map_meta, desc
+            )
+            assert code == 1, (code, payload, stderr)
+            assert payload["result"] == "FAIL", payload
+
+        for bad_tail_call, map_path, expected_reason in [
+            (
+                tail_call_bad_ctx,
+                prog_array_map_meta,
+                "unsupported BPF_FUNC_tail_call ctx",
+            ),
+            (
+                tail_call_bad_map,
+                map_meta,
+                "unsupported BPF_FUNC_tail_call map",
+            ),
+            (
+                tail_call_bad_index,
+                prog_array_map_meta,
+                "unsupported bpf_tail_call index",
+            ),
+            (
+                prog_array_lookup_unsupported,
+                prog_array_map_meta,
+                "unsupported BPF_FUNC_map_lookup_elem map",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_tail_call, bad_tail_call, map_path, desc
             )
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload

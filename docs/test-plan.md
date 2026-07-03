@@ -55,6 +55,7 @@ runs CTest. CTest covers:
   bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
   and `get_stack` symbolic writes, `get_ns_current_pid_tgid` symbolic
   pid/tgid writes, `get_stackid` symbolic ids over stack-trace maps,
+  `tail_call` dispatch exits over prog arrays,
   `ringbuf_query` symbolic snapshots over ringbuf maps,
   `perf_event_read` symbolic counters over perf-event arrays,
   `perf_event_read_value` / `perf_prog_read_value` fixed 24-byte symbolic
@@ -144,6 +145,7 @@ invocations, and emits:
 - `get_ns_current_pid_tgid` zero-namespace symbolic pid/tgid copy equivalence;
 - `get_stackid` original-context stack-trace-map symbolic id equivalence;
 - cgroup membership helper cgroup-array symbolic membership equivalence;
+- `tail_call` prog-array dispatch equivalence;
 - `ringbuf_query` ringbuf-map symbolic-snapshot equivalence;
 - `perf_event_read` perf-event-array symbolic-counter equivalence;
 - `perf_event_read_value` perf-event-array fixed
@@ -161,8 +163,9 @@ The current test suite does not prove support for:
 - BTF map forms beyond libbpf `__uint`/`__type` metadata;
 - map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps,
   stack-trace maps used by `get_stackid`, cgroup arrays used by cgroup
-  membership helpers, ringbuf maps used by `ringbuf_query`, and perf-event
-  arrays used by `perf_event_read` / `perf_event_read_value`;
+  membership helpers, prog arrays used by `tail_call`, ringbuf maps used by
+  `ringbuf_query`, and perf-event arrays used by `perf_event_read` /
+  `perf_event_read_value`;
 - hash `max_entries` capacity, LRU eviction policy, per-CPU cross-CPU copies,
   `map_lookup_percpu_elem` CPU values other than 0, and dynamic or unsupported
   `map_update_elem` flags;
@@ -170,7 +173,8 @@ The current test suite does not prove support for:
 - loader-derived context metadata beyond section-prefix inference;
 - kernel verifier load gate;
 - `BPF_PROG_RUN` differential execution;
-- helper side effects beyond map writes, `get_current_comm`, bounded
+- helper side effects beyond map writes, `tail_call` dispatch exits,
+  `get_current_comm`, bounded
   `probe_read`/`copy_from_user` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
@@ -182,7 +186,8 @@ The current test suite does not prove support for:
   `perf_event_read` symbolic counters,
   `perf_event_read_value` / `perf_prog_read_value` symbolic value writes, and
   `csum_diff` zero-length plus 4-byte modeled-memory diff;
-- helper coverage beyond map lookup/update/delete, bounded
+- helper coverage beyond map lookup/update/delete, `tail_call` prog-array
+  dispatch exits, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
   `get_branch_snapshot`/`read_branch_records`/`get_ns_current_pid_tgid`
   symbolic writes,
@@ -268,6 +273,10 @@ The current test suite does not prove support for:
 - `bpf_current_task_under_cgroup` map types other than
   `BPF_MAP_TYPE_CGROUP_ARRAY`, dynamic or out-of-bounds indexes, cgroup
   membership state, and exact return/error coupling;
+- `bpf_tail_call` arguments other than the original context, map types other
+  than `BPF_MAP_TYPE_PROG_ARRAY`, dynamic or out-of-bounds indexes, callee
+  execution, target program slot availability, failed-call continuation, and
+  tail-call depth limits;
 - `bpf_ringbuf_query` flags outside
   `BPF_RB_AVAIL_DATA`/`BPF_RB_RING_SIZE`/`BPF_RB_CONS_POS`/`BPF_RB_PROD_POS`,
   exact snapshot values, producer/consumer ordering, and ringbuf

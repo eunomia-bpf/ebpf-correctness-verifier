@@ -19,6 +19,7 @@ BPF_STX_MEM_W = 0x63
 
 BPF_MAP_TYPE_HASH = 1
 BPF_MAP_TYPE_ARRAY = 2
+BPF_MAP_TYPE_PROG_ARRAY = 3
 BPF_MAP_TYPE_PERF_EVENT_ARRAY = 4
 BPF_MAP_TYPE_PERCPU_HASH = 5
 BPF_MAP_TYPE_PERCPU_ARRAY = 6
@@ -47,6 +48,7 @@ BPF_FUNC_TRACE_PRINTK = 6
 BPF_FUNC_GET_PRANDOM_U32 = 7
 BPF_FUNC_GET_SMP_PROCESSOR_ID = 8
 BPF_FUNC_SKB_STORE_BYTES = 9
+BPF_FUNC_TAIL_CALL = 12
 BPF_FUNC_GET_CURRENT_PID_TGID = 14
 BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
@@ -567,6 +569,20 @@ def current_task_under_cgroup_mask(mask: int, index: int = 0) -> bytes:
             raw_insn(BPF_CALL, imm=BPF_FUNC_CURRENT_TASK_UNDER_CGROUP),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def tail_call(index: int = 0, map_id: int = 0, original_ctx: bool = True) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            load_map_id(dst=2, map_id=map_id),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=index),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_TAIL_CALL),
         ]
     )
 

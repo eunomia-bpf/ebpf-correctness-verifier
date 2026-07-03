@@ -97,13 +97,14 @@ Supported metadata paths:
 - explicit `--smt-old-desc` and `--smt-new-desc`, which must match byte-for-byte;
 - generated empty map metadata when no map metadata is present;
 - legacy `SEC("maps")` `struct bpf_map_def` extraction for matching
-  `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`,
-  `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`,
+  `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_PROG_ARRAY`,
+  `BPF_MAP_TYPE_LRU_HASH`, `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`,
   `BPF_MAP_TYPE_LRU_PERCPU_HASH`, `BPF_MAP_TYPE_CGROUP_ARRAY`,
   `BPF_MAP_TYPE_RINGBUF`, and `BPF_MAP_TYPE_PERF_EVENT_ARRAY` maps;
 - libbpf-style BTF `SEC(".maps")` metadata extraction for `__uint` and `__type`
-  map attributes on hash, array, LRU hash, perf-event array, stack-trace,
-  ringbuf, and per-CPU variants; ringbuf maps may omit key/value metadata;
+  map attributes on hash, array, LRU hash, perf-event array, prog-array,
+  stack-trace, ringbuf, and per-CPU variants; ringbuf maps may omit key/value
+  metadata;
 - `R_BPF_64_64` ELF relocation patching for map references. Single-map
   relocations can be unnamed; multi-map BTF relocations must carry symbol names
   that map to extracted BTF metadata;
@@ -114,10 +115,11 @@ Supported metadata paths:
 
 Unsupported or malformed metadata must return `UNKNOWN`, not `PASS`. Map types
 outside hash, array, LRU hash, their per-CPU variants, stack-trace maps used by
-`bpf_get_stackid`, cgroup arrays used by cgroup membership helpers, ringbuf
-maps used by `bpf_ringbuf_query`, and perf-event arrays used by
-`bpf_perf_event_read` / `bpf_perf_event_read_value`, plus BTF map forms outside
-the maintained libbpf `__uint`/`__type` subset, remain unsupported.
+`bpf_get_stackid`, cgroup arrays used by cgroup membership helpers, prog
+arrays used by `bpf_tail_call`, ringbuf maps used by `bpf_ringbuf_query`, and
+perf-event arrays used by `bpf_perf_event_read` /
+`bpf_perf_event_read_value`, plus BTF map forms outside the maintained libbpf
+`__uint`/`__type` subset, remain unsupported.
 
 ## Helper And Map Coverage
 
@@ -161,6 +163,8 @@ The current modeled helper set is:
   indexes;
 - `bpf_current_task_under_cgroup` for statically visible
   `BPF_MAP_TYPE_CGROUP_ARRAY` maps and statically visible in-bounds indexes;
+- `bpf_tail_call` for original context arguments, statically visible
+  `BPF_MAP_TYPE_PROG_ARRAY` maps, and statically visible in-bounds indexes;
 - `bpf_ringbuf_query` for statically visible `BPF_MAP_TYPE_RINGBUF` maps and
   constant `BPF_RB_AVAIL_DATA`, `BPF_RB_RING_SIZE`, `BPF_RB_CONS_POS`, or
   `BPF_RB_PROD_POS` flags;
@@ -374,6 +378,18 @@ indexes remain unsupported and must return `UNKNOWN`. Cgroup-array maps are not
 generic key/value maps in this backend; `map_lookup_elem`, `map_update_elem`,
 and `map_delete_elem` on them must return `UNKNOWN`.
 
+`bpf_tail_call` is modeled only when `R1` is the original context, `R2` is a
+statically visible `BPF_MAP_TYPE_PROG_ARRAY` map, and `R3` is a statically
+visible index below the map's `max_entries`. The SMT model treats the call as
+an observable successful tail-call dispatch exit and compares the context, map,
+and index arguments across the old and new programs. It intentionally does not
+execute the callee program, inspect whether the target slot is populated, model
+failed-call continuation, or enforce tail-call depth limits. Modified contexts,
+dynamic map arguments, non-prog-array maps, dynamic indexes, and out-of-bounds
+indexes remain unsupported and must return `UNKNOWN`. Prog-array maps are not
+generic key/value maps in this backend; `map_lookup_elem`, `map_update_elem`,
+and `map_delete_elem` on them must return `UNKNOWN`.
+
 `bpf_ringbuf_query` is modeled only when `R1` is a statically visible
 `BPF_MAP_TYPE_RINGBUF` map and `R2` is a statically visible query flag in the
 maintained `BPF_RB_*` set. The SMT model returns a shared symbolic 64-bit
@@ -487,10 +503,12 @@ precise modeled slice. Stack-trace maps are accepted as metadata for
 remain unsupported and must return `UNKNOWN`. Cgroup-array maps are accepted as
 metadata for `bpf_skb_under_cgroup` and `bpf_current_task_under_cgroup` only;
 ordinary key/value map helpers on cgroup-array maps remain unsupported and
-must return `UNKNOWN`. Ringbuf maps are accepted as
-metadata for `bpf_ringbuf_query` only; ordinary key/value map helpers and
-ringbuf output/reserve/submit/discard helpers remain unsupported and must
-return `UNKNOWN`. Perf-event array maps are accepted as metadata for
+must return `UNKNOWN`. Prog-array maps are accepted as metadata for
+`bpf_tail_call` dispatch decisions only; ordinary key/value map helpers and
+callee execution remain unsupported and must return `UNKNOWN`. Ringbuf maps
+are accepted as metadata for `bpf_ringbuf_query` only; ordinary key/value map
+helpers and ringbuf output/reserve/submit/discard helpers remain unsupported
+and must return `UNKNOWN`. Perf-event array maps are accepted as metadata for
 `bpf_perf_event_read` and `bpf_perf_event_read_value` only; ordinary key/value
 map helpers and `bpf_perf_event_output` remain unsupported and must return
 `UNKNOWN`.

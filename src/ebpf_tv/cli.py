@@ -29,6 +29,7 @@ BPF_LDDW = 0x18
 BPF_MAP_DEF_RECORD_SIZE = 20
 BPF_MAP_TYPE_HASH = 1
 BPF_MAP_TYPE_ARRAY = 2
+BPF_MAP_TYPE_PROG_ARRAY = 3
 BPF_MAP_TYPE_PERF_EVENT_ARRAY = 4
 BPF_MAP_TYPE_PERCPU_HASH = 5
 BPF_MAP_TYPE_PERCPU_ARRAY = 6
@@ -77,6 +78,7 @@ SMT_XDP_SECTION_PREFIXES = ("xdp/", "xdp.")
 SUPPORTED_SMT_MAP_TYPES = {
     BPF_MAP_TYPE_HASH: "BPF_MAP_TYPE_HASH",
     BPF_MAP_TYPE_ARRAY: "BPF_MAP_TYPE_ARRAY",
+    BPF_MAP_TYPE_PROG_ARRAY: "BPF_MAP_TYPE_PROG_ARRAY",
     BPF_MAP_TYPE_PERF_EVENT_ARRAY: "BPF_MAP_TYPE_PERF_EVENT_ARRAY",
     BPF_MAP_TYPE_PERCPU_HASH: "BPF_MAP_TYPE_PERCPU_HASH",
     BPF_MAP_TYPE_PERCPU_ARRAY: "BPF_MAP_TYPE_PERCPU_ARRAY",
@@ -265,6 +267,7 @@ def build_capabilities() -> dict[str, object]:
                     "get_ns_current_pid_tgid zero-namespace symbolic pid/tgid copy equivalence",
                     "get_stackid original-ctx stack-trace-map symbolic id equivalence",
                     "cgroup membership helper cgroup-array symbolic membership equivalence",
+                    "tail_call prog-array dispatch equivalence",
                     "ringbuf_query ringbuf-map symbolic-snapshot equivalence",
                     "perf_event_read perf-event-array symbolic-counter equivalence",
                     "perf_event_read_value perf-event-array fixed bpf_perf_event_value symbolic-copy equivalence",
@@ -285,7 +288,7 @@ def build_capabilities() -> dict[str, object]:
                 ],
                 "tested_conservative_unknown_cases": [
                     "malformed BTF map metadata",
-                    "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read/read_value",
+                    "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, prog arrays used by tail_call, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read/read_value",
                     "unsupported map_update_elem flags outside BPF_ANY, BPF_NOEXIST, and BPF_EXIST",
                     "unsupported map_lookup_percpu_elem map types and CPU values outside the modeled subset",
                     "unsupported get_netns_cookie ctx arguments outside the modeled subset",
@@ -313,6 +316,7 @@ def build_capabilities() -> dict[str, object]:
                     "unsupported get_ns_current_pid_tgid dev, ino, or size outside the modeled subset",
                     "unsupported get_stackid ctx, map, or flags outside the modeled subset",
                     "unsupported cgroup membership helper ctx, map, or index outside the modeled subset",
+                    "unsupported tail_call ctx, map, or index outside the modeled subset",
                     "unsupported ringbuf_query map types or flags outside the modeled subset",
                     "unsupported perf_event_read map types or flags outside the modeled subset",
                     "unsupported perf_event_read_value map types, flags, or sizes outside the modeled subset",
@@ -423,6 +427,10 @@ def build_capabilities() -> dict[str, object]:
             "current_task_under_cgroup": {
                 "status": "modeled-subset",
                 "notes": "returns a shared symbolic signed 64-bit membership/error result for statically visible BPF_MAP_TYPE_CGROUP_ARRAY maps and statically visible in-bounds indexes; cgroup membership state, dynamic indexes, map contents, and exact return/error coupling are not modeled",
+            },
+            "tail_call": {
+                "status": "modeled-subset",
+                "notes": "models observable successful dispatch requests for original ctx arguments, statically visible BPF_MAP_TYPE_PROG_ARRAY maps, and statically visible in-bounds indexes; callee execution, target program slot availability, failed-call continuation, dynamic indexes, and tail-call depth are not modeled",
             },
             "ringbuf_query": {
                 "status": "modeled-subset",
@@ -559,6 +567,7 @@ def build_capabilities() -> dict[str, object]:
                 "map_types": [
                     "BPF_MAP_TYPE_HASH",
                     "BPF_MAP_TYPE_ARRAY",
+                    "BPF_MAP_TYPE_PROG_ARRAY",
                     "BPF_MAP_TYPE_PERF_EVENT_ARRAY",
                     "BPF_MAP_TYPE_PERCPU_HASH",
                     "BPF_MAP_TYPE_PERCPU_ARRAY",
@@ -571,6 +580,7 @@ def build_capabilities() -> dict[str, object]:
                 "semantics": {
                     "BPF_MAP_TYPE_HASH": "generic key/value lookup, update, and delete",
                     "BPF_MAP_TYPE_ARRAY": "u32 key fixed-slot lookup/update with max_entries bounds; delete fails without mutation",
+                    "BPF_MAP_TYPE_PROG_ARRAY": "metadata-only support for bpf_tail_call dispatch decisions; ordinary key/value helpers and callee execution are not modeled",
                     "BPF_MAP_TYPE_PERF_EVENT_ARRAY": "metadata-only support for bpf_perf_event_read and bpf_perf_event_read_value; perf_event_output and ordinary key/value helpers are not modeled",
                     "BPF_MAP_TYPE_PERCPU_HASH": "current-CPU key/value lookup, update, delete, and map_lookup_percpu_elem CPU-0 lookup using the hash-compatible model; cross-CPU copies are not modeled",
                     "BPF_MAP_TYPE_PERCPU_ARRAY": "current-CPU u32-key fixed-slot lookup/update and map_lookup_percpu_elem CPU-0 lookup using the array-compatible model; cross-CPU copies are not modeled",
@@ -586,6 +596,7 @@ def build_capabilities() -> dict[str, object]:
                 "map_types": [
                     "BPF_MAP_TYPE_HASH",
                     "BPF_MAP_TYPE_ARRAY",
+                    "BPF_MAP_TYPE_PROG_ARRAY",
                     "BPF_MAP_TYPE_PERF_EVENT_ARRAY",
                     "BPF_MAP_TYPE_PERCPU_HASH",
                     "BPF_MAP_TYPE_PERCPU_ARRAY",
@@ -595,7 +606,7 @@ def build_capabilities() -> dict[str, object]:
                     "BPF_MAP_TYPE_LRU_PERCPU_HASH",
                     "BPF_MAP_TYPE_RINGBUF",
                 ],
-                "reason": "libbpf __uint/__type definitions for hash maps, hash-compatible LRU hash maps, u32-key fixed-slot array maps, per-CPU variants modeled as current-CPU views, stack-trace maps for bpf_get_stackid metadata, cgroup arrays for cgroup membership helper metadata, ringbuf maps for bpf_ringbuf_query metadata, and perf-event arrays for bpf_perf_event_read/read_value metadata; map-in-map and other special map semantics are not modeled",
+                "reason": "libbpf __uint/__type definitions for hash maps, hash-compatible LRU hash maps, u32-key fixed-slot array maps, per-CPU variants modeled as current-CPU views, stack-trace maps for bpf_get_stackid metadata, cgroup arrays for cgroup membership helper metadata, prog arrays for bpf_tail_call metadata, ringbuf maps for bpf_ringbuf_query metadata, and perf-event arrays for bpf_perf_event_read/read_value metadata; map-in-map and other special map semantics are not modeled",
             },
         },
         "test_gates": {
@@ -614,12 +625,12 @@ def build_capabilities() -> dict[str, object]:
         },
         "known_gaps": [
             "BTF map forms beyond libbpf __uint/__type metadata",
-            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read/read_value",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, cgroup arrays used by cgroup membership helpers, prog arrays used by tail_call, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read/read_value",
             "hash max_entries capacity, LRU eviction policy, per-CPU cross-CPU copies, map_lookup_percpu_elem CPU values other than 0, and dynamic or unsupported map_update_elem flags",
             "CO-RE relocation modeling",
             "automatic loader/BTF program/context metadata extraction beyond section-prefix inference",
-            "helper side effects beyond map writes, get_current_comm, bounded probe_read/copy_from_user copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, bounded probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_ns_current_pid_tgid/get_func_arg/get_func_ret/perf_event_read_value/perf_prog_read_value symbolic writes, get_stackid symbolic ids, cgroup membership symbolic results, ringbuf_query symbolic snapshots, perf_event_read symbolic counters, and csum_diff zero-length plus 4-byte modeled-memory diff",
-            "helper coverage beyond map lookup/update/delete, bounded probe_read/copy_from_user/probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_ns_current_pid_tgid/get_func_arg/get_func_ret/perf_event_read_value/perf_prog_read_value copies, get_stackid stack-trace-map ids, cgroup membership cgroup-array results, ringbuf_query ringbuf snapshots, perf_event_read perf-event-array counters, csum_diff zero-length plus 4-byte modeled-memory diff, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and symbolic scalar helpers",
+            "helper side effects beyond map writes, tail_call dispatch exits, get_current_comm, bounded probe_read/copy_from_user copies, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, bounded probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_ns_current_pid_tgid/get_func_arg/get_func_ret/perf_event_read_value/perf_prog_read_value symbolic writes, get_stackid symbolic ids, cgroup membership symbolic results, ringbuf_query symbolic snapshots, perf_event_read symbolic counters, and csum_diff zero-length plus 4-byte modeled-memory diff",
+            "helper coverage beyond map lookup/update/delete, tail_call prog-array dispatch exits, bounded probe_read/copy_from_user/probe_read_str/get_stack/get_branch_snapshot/read_branch_records/get_ns_current_pid_tgid/get_func_arg/get_func_ret/perf_event_read_value/perf_prog_read_value copies, get_stackid stack-trace-map ids, cgroup membership cgroup-array results, ringbuf_query ringbuf snapshots, perf_event_read perf-event-array counters, csum_diff zero-length plus 4-byte modeled-memory diff, skb_load_bytes/skb_load_bytes_relative/xdp_load_bytes packet copies, skb_store_bytes/xdp_store_bytes packet writes, and symbolic scalar helpers",
             "helper-specific monotonic, range, and stability constraints for symbolic scalar helpers",
             "bpf_get_netns_cookie arguments other than the original context",
             "bpf_get_hash_recalc arguments other than the original skb context",
@@ -652,6 +663,7 @@ def build_capabilities() -> dict[str, object]:
             "bpf_get_stackid arguments other than the original context, map types other than BPF_MAP_TYPE_STACK_TRACE, flags other than 0, stack trace contents, and exact return id/error coupling",
             "bpf_skb_under_cgroup arguments other than the original skb context, map types other than BPF_MAP_TYPE_CGROUP_ARRAY, dynamic or out-of-bounds indexes, cgroup membership state, and exact return/error coupling",
             "bpf_current_task_under_cgroup map types other than BPF_MAP_TYPE_CGROUP_ARRAY, dynamic or out-of-bounds indexes, cgroup membership state, and exact return/error coupling",
+            "bpf_tail_call arguments other than the original context, map types other than BPF_MAP_TYPE_PROG_ARRAY, dynamic or out-of-bounds indexes, callee execution, target program slot availability, failed-call continuation, and tail-call depth limits",
             "bpf_ringbuf_query flags outside BPF_RB_AVAIL_DATA/BPF_RB_RING_SIZE/BPF_RB_CONS_POS/BPF_RB_PROD_POS, exact snapshot values, producer/consumer ordering, and ringbuf output/reserve/submit/discard side effects",
             "bpf_perf_event_read map types other than BPF_MAP_TYPE_PERF_EVENT_ARRAY, flags outside in-bounds indices or BPF_F_CURRENT_CPU, exact counter values, and ABI error/counter coupling",
             "bpf_perf_event_read_value map types other than BPF_MAP_TYPE_PERF_EVENT_ARRAY, flags outside in-bounds indices or BPF_F_CURRENT_CPU, sizes other than static 24-byte bpf_perf_event_value, destination pointers outside modeled memory, exact counter/enabled/running values, and ABI error coupling",
@@ -1353,7 +1365,13 @@ def parse_btf_map_specs(data: bytes) -> list[SMTMapSpec]:
 
             attrs: dict[str, int] = {"map_flags": 0}
             for member_name, member_type_id, _member_offset in struct_type.members:
-                if member_name in {"type", "max_entries", "map_flags"}:
+                if member_name in {
+                    "type",
+                    "max_entries",
+                    "map_flags",
+                    "key_size",
+                    "value_size",
+                }:
                     attrs[member_name] = btf_array_nelems_from_pointer(
                         types, member_type_id
                     )

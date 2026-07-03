@@ -63,8 +63,8 @@ modeled memory, bounded `probe_read_str`, `get_stack`, and
 `get_branch_snapshot` symbolic writes, `read_branch_records` single-entry
 symbolic branch-record writes, `get_ns_current_pid_tgid` symbolic pid/tgid
 writes, `get_stackid` symbolic ids over stack-trace maps, cgroup membership
-symbolic results over cgroup-array maps, `ringbuf_query` symbolic snapshots
-over ringbuf maps,
+symbolic results over cgroup-array maps, `tail_call` dispatch exits over prog
+arrays, `ringbuf_query` symbolic snapshots over ringbuf maps,
 `perf_event_read` symbolic counters over perf-event arrays,
 `perf_event_read_value` / `perf_prog_read_value` fixed 24-byte symbolic value
 writes, `csum_diff`

@@ -185,6 +185,12 @@ CASES = [
         expected="PASS",
     ),
     CorpusCase(
+        name="xdp_tail_call_equivalent",
+        old_source="xdp_tail_call_old.c",
+        new_source="xdp_tail_call_new.c",
+        expected="PASS",
+    ),
+    CorpusCase(
         name="tc_hash_recalc_equivalent",
         old_source="tc_hash_recalc_old.c",
         new_source="tc_hash_recalc_new.c",

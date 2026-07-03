@@ -572,21 +572,16 @@ uint64_t compute_map_delete_helper(int addr_map, uint64_t addr_k, prog_state& ps
 }
 
 uint64_t compute_tail_call_helper(uint64_t ctx_ptr, uint64_t map_id, uint64_t index, prog_state& ps) {
-  // 1. ctx_ptr should be input r1, else throw error
   if (ctx_ptr != ps._input_reg_val) {
-    string err_msg = "ERROR: tail call parameter 1 wrong ctx_ptr";
+    throw string("unsupported BPF_FUNC_tail_call ctx; expected original context argument");
   }
-  // 2. map_id should be prog_array map id, else throw error
-  int map_type = mem_t::map_type(map_id);
-  if (map_type != MAP_TYPE_prog_array) {
-    string err_msg = "ERROR: tail call parameter 2 map type is not MAP_TYPE_prog_array";
-    throw (err_msg);
+  if (map_id >= mem_t::maps_number() ||
+      mem_t::map_kernel_type(map_id) != BPF_MAP_TYPE_PROG_ARRAY) {
+    throw string("unsupported BPF_FUNC_tail_call map; expected statically visible prog-array map");
   }
-  // 3. index should be in [0, prog_array map's max entries), else throw error
   unsigned int map_max_entries = mem_t::map_max_entries(map_id);
-  if (map_id >= map_max_entries) {
-    string err_msg = "ERROR: tail call parameter 3 index is outside [0, " + to_string(map_max_entries) + ")";
-    throw (err_msg);
+  if (index >= map_max_entries) {
+    throw string("unsupported bpf_tail_call index; expected constant in-bounds index");
   }
 
   ps._tail_call_para = index;
