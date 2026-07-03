@@ -49,6 +49,11 @@ uint64_t compute_read_branch_records_helper(uint64_t ctx, uint64_t buf,
                                             uint64_t size, uint64_t flags,
                                             prog_state& ps, simu_real& sr,
                                             bool chk_safety);
+uint64_t compute_get_ns_current_pid_tgid_helper(uint64_t dev, uint64_t ino,
+                                                uint64_t nsdata,
+                                                uint64_t size, prog_state& ps,
+                                                simu_real& sr,
+                                                bool chk_safety);
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
                                     uint64_t flags, prog_state& ps);
 uint64_t compute_ringbuf_query_helper(uint64_t map_id, uint64_t flags,
@@ -129,6 +134,12 @@ z3::expr predicate_read_branch_records_helper(z3::expr ctx, z3::expr buf,
                                               z3::expr out, smt_var& sv,
                                               unsigned int block,
                                               bool enable_addr_off);
+z3::expr predicate_get_ns_current_pid_tgid_helper(z3::expr dev, z3::expr ino,
+                                                  z3::expr nsdata,
+                                                  z3::expr size, z3::expr out,
+                                                  smt_var& sv,
+                                                  unsigned int block,
+                                                  bool enable_addr_off);
 z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
                                       z3::expr flags, z3::expr out,
                                       smt_var& sv);
@@ -172,6 +183,7 @@ static constexpr unsigned int PROBE_READ_STR_MODELED_MAX_LEN = 16;
 static constexpr unsigned int GET_STACK_MODELED_MAX_LEN = 16;
 static constexpr unsigned int GET_BRANCH_SNAPSHOT_MODELED_MAX_LEN = 16;
 static constexpr unsigned int READ_BRANCH_RECORDS_MODELED_ENTRY_LEN = 24;
+static constexpr unsigned int GET_NS_CURRENT_PID_TGID_MODELED_LEN = 8;
 static constexpr unsigned int SKB_LOAD_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int SKB_LOAD_BYTES_RELATIVE_START_MAC = 0;
 static constexpr unsigned int SKB_STORE_BYTES_MODELED_MAX_LEN = 16;
@@ -249,6 +261,10 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
       return compute_read_branch_records_helper(r1, r2, r3, r4, ps, sr,
                                                 chk_safety);
+    case BPF_FUNC_get_ns_current_pid_tgid:
+      ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4});
+      return compute_get_ns_current_pid_tgid_helper(r1, r2, r3, r4, ps, sr,
+                                                    chk_safety);
     case BPF_FUNC_get_stackid:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3});
       return compute_get_stackid_helper(r1, r2, r3, ps);
@@ -758,6 +774,40 @@ uint64_t compute_read_branch_records_helper(uint64_t ctx, uint64_t buf,
   uint64_t low = ps.get_next_random_u32();
   uint64_t high = ps.get_next_random_u32();
   return (high << 32) | low;
+}
+
+uint64_t compute_get_ns_current_pid_tgid_helper(uint64_t dev, uint64_t ino,
+                                                uint64_t nsdata,
+                                                uint64_t size, prog_state& ps,
+                                                simu_real& sr,
+                                                bool chk_safety) {
+  if (dev != 0) {
+    throw string("unsupported bpf_get_ns_current_pid_tgid dev: " +
+                 to_string(dev));
+  }
+  if (ino != 0) {
+    throw string("unsupported bpf_get_ns_current_pid_tgid ino: " +
+                 to_string(ino));
+  }
+  if (size != GET_NS_CURRENT_PID_TGID_MODELED_LEN) {
+    throw string("unsupported bpf_get_ns_current_pid_tgid size: " +
+                 to_string(size));
+  }
+
+  uint64_t real_addr_nsdata =
+      get_real_addr_by_simu(nsdata, ps._mem, sr, ps.get_reg_type(3), size);
+  bool stack_aligned_chk = false;
+  ps.memory_access_and_safety_chk(real_addr_nsdata, size, chk_safety, false,
+                                  stack_aligned_chk);
+
+  uint32_t pid = ps.get_next_random_u32();
+  uint32_t tgid = ps.get_next_random_u32();
+  for (uint64_t i = 0; i < 4; i++) {
+    ((uint8_t*)real_addr_nsdata)[i] = (uint8_t)((pid >> (8 * i)) & 0xff);
+    ((uint8_t*)real_addr_nsdata)[i + 4] =
+        (uint8_t)((tgid >> (8 * i)) & 0xff);
+  }
+  return 0;
 }
 
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
@@ -2561,6 +2611,9 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (bpf_helper_is_read_branch_records(func_id)) {
     return predicate_read_branch_records_helper(r1, r2, r3, r4, r0, sv, block,
                                                 enable_addr_off);
+  } else if (bpf_helper_is_get_ns_current_pid_tgid(func_id)) {
+    return predicate_get_ns_current_pid_tgid_helper(r1, r2, r3, r4, r0, sv,
+                                                    block, enable_addr_off);
   } else if (bpf_helper_is_get_stackid(func_id)) {
     return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
   } else if (bpf_helper_is_ringbuf_query(func_id)) {
@@ -2796,6 +2849,23 @@ z3::expr predicate_read_branch_records_helper(z3::expr ctx, z3::expr buf,
                                Z3_true, false, enable_addr_off);
   }
   return f;
+}
+
+z3::expr predicate_get_ns_current_pid_tgid_helper(z3::expr dev, z3::expr ino,
+                                                  z3::expr nsdata,
+                                                  z3::expr size, z3::expr out,
+                                                  smt_var& sv,
+                                                  unsigned int block,
+                                                  bool enable_addr_off) {
+  z3::expr pid = sv.get_next_random_u32();
+  z3::expr tgid = sv.get_next_random_u32();
+  return (dev == to_expr((uint64_t)0)) &&
+         (ino == to_expr((uint64_t)0)) &&
+         (size == to_expr((uint64_t)GET_NS_CURRENT_PID_TGID_MODELED_LEN)) &&
+         (out == to_expr((int64_t)0)) &&
+         predicate_st_n_bytes(GET_NS_CURRENT_PID_TGID_MODELED_LEN,
+                              z3::concat(tgid, pid), nsdata, sv, block,
+                              Z3_true, enable_addr_off);
 }
 
 z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,

@@ -1715,6 +1715,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["get_ns_current_pid_tgid"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1994,6 +1998,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported get_ns_current_pid_tgid dev, ino, or size outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_stackid ctx, map, or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -2157,6 +2165,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "get_ns_current_pid_tgid zero-namespace symbolic pid/tgid copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_stackid original-ctx stack-trace-map symbolic id equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -2211,6 +2223,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_read_branch_records arguments other than the original perf event context, flags other than 0, exact branch records, hardware availability, size-query flags, exact return length/error coupling, and sizes other than one 24-byte entry",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_ns_current_pid_tgid dev/ino values other than static 0, sizes other than static 8-byte bpf_pidns_info, destination pointers outside modeled memory, exact pid/tgid ranges, namespace lookup failures, and exact return/error coupling",
             result["known_gaps"],
         )
         self.assertIn(

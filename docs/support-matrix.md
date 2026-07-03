@@ -71,6 +71,7 @@ silently modeled as ordinary maps.
 | `get_stack` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_branch_snapshot` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `read_branch_records` | Modeled subset | raw smoke, perf_event real-app corpus |
+| `get_ns_current_pid_tgid` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stackid` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `ringbuf_query` | Modeled subset | raw smoke, XDP real-app corpus |
 | `perf_event_read` | Modeled subset | raw smoke, tracepoint real-app corpus |
@@ -180,6 +181,13 @@ shared across old and new programs by call sequence. Exact branch records,
 record counts beyond one entry, hardware availability, size-query flags,
 modified context arguments, and the exact return-length/error relation remain
 outside the modeled slice.
+`get_ns_current_pid_tgid` is modeled only for statically visible `dev=0`,
+`ino=0`, and 8-byte `struct bpf_pidns_info` destinations. The helper writes
+symbolic `pid` and `tgid` `u32` fields shared across old and new programs by
+call sequence and returns 0. Nonzero namespace identifiers, dynamic arguments,
+destination pointers outside modeled memory, exact pid/tgid ranges, namespace
+lookup failures, and exact return/error coupling remain outside the modeled
+slice.
 `get_stackid` is modeled for original context arguments, statically visible
 `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0 as a symbolic signed 64-bit return
 shared across old and new programs by call sequence. Stack trace contents,

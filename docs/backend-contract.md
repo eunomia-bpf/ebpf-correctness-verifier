@@ -151,6 +151,8 @@ The current modeled helper set is:
 - `bpf_read_branch_records` for original perf-event context arguments, flags
   0, and one statically visible 24-byte symbolic branch-entry write into
   modeled destination memory;
+- `bpf_get_ns_current_pid_tgid` for statically visible `dev=0`, `ino=0`, and
+  8-byte `struct bpf_pidns_info` writes into modeled destination memory;
 - `bpf_get_stackid` for original context arguments, statically visible
   `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0;
 - `bpf_ringbuf_query` for statically visible `BPF_MAP_TYPE_RINGBUF` maps and
@@ -322,6 +324,16 @@ branch records, record counts beyond one entry, hardware availability,
 size-query flags, or the exact relation between return length, error values,
 and written bytes. Modified contexts, dynamic sizes, static sizes other than
 24, and nonzero flags remain unsupported and must return `UNKNOWN`.
+
+`bpf_get_ns_current_pid_tgid` is modeled only for the current-task namespace
+lookup subset where `R1` (`dev`) and `R2` (`ino`) are statically visible
+constant 0 and `R4` (`size`) is exactly 8 bytes. The raw loader rejects other
+values before SMT construction. The SMT model writes symbolic `pid` and `tgid`
+`u32` fields, shared across old and new programs by call sequence, into the
+`R3` `struct bpf_pidns_info` destination and returns 0. Nonzero namespace
+identifiers, dynamic arguments, destination pointers outside modeled memory,
+exact pid/tgid ranges, namespace lookup failures, and exact return/error
+coupling remain unsupported and must return `UNKNOWN`.
 
 `bpf_get_stackid` is modeled for the original context argument, statically
 visible `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0. The raw loader requires

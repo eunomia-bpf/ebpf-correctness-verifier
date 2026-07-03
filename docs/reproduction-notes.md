@@ -61,8 +61,9 @@ lookups,
 `probe_read_user`, `probe_read_kernel`, and `copy_from_user` copies over
 modeled memory, bounded `probe_read_str`, `get_stack`, and
 `get_branch_snapshot` symbolic writes, `read_branch_records` single-entry
-symbolic branch-record writes, `get_stackid` symbolic ids over stack-trace
-maps, `ringbuf_query` symbolic snapshots over ringbuf maps,
+symbolic branch-record writes, `get_ns_current_pid_tgid` symbolic pid/tgid
+writes, `get_stackid` symbolic ids over stack-trace maps, `ringbuf_query`
+symbolic snapshots over ringbuf maps,
 `perf_event_read` symbolic counters over perf-event arrays, `csum_diff`
 zero-length seed identity plus 4-byte modeled-memory diffs, concrete
 counterexamples, and

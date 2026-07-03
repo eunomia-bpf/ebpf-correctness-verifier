@@ -97,6 +97,11 @@ uint64_t compute_ctx_symbolic_u64_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
 uint64_t compute_ctx_symbolic_u32_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
+uint64_t compute_get_ns_current_pid_tgid_helper(uint64_t dev, uint64_t ino,
+                                                uint64_t nsdata,
+                                                uint64_t size, prog_state& ps,
+                                                simu_real& sr,
+                                                bool chk_safety = false);
 uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, prog_state& ps,
                                    simu_real& sr, bool chk_safety = false); // false is for unit tests
 uint64_t compute_map_update_helper(int addr_map, uint64_t addr_k, uint64_t addr_v, uint64_t flags,
@@ -174,6 +179,12 @@ z3::expr predicate_ctx_symbolic_u64_helper(z3::expr ctx, z3::expr out,
                                            smt_var& sv);
 z3::expr predicate_ctx_symbolic_u32_helper(z3::expr ctx, z3::expr out,
                                            smt_var& sv);
+z3::expr predicate_get_ns_current_pid_tgid_helper(z3::expr dev, z3::expr ino,
+                                                  z3::expr nsdata,
+                                                  z3::expr size, z3::expr out,
+                                                  smt_var& sv,
+                                                  unsigned int block = 0,
+                                                  bool enable_addr_off = true);
 z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::expr addr_v, z3::expr out,
                                      smt_var& sv, unsigned int block = 0, bool enable_addr_off = true, bool is_win = false);
 z3::expr predicate_map_update_helper(z3::expr addr_map, z3::expr addr_k, z3::expr addr_v,

@@ -179,6 +179,7 @@ void validate_bounded_memory_helpers(inst* program, int length) {
   static constexpr uint64_t get_stack_max_len = 16;
   static constexpr uint64_t get_branch_snapshot_max_len = 16;
   static constexpr uint64_t read_branch_records_entry_len = 24;
+  static constexpr uint64_t pidns_info_len = 8;
   static constexpr uint64_t csum_diff_identity_len = 0;
   static constexpr uint64_t csum_diff_modeled_word_len = 4;
   static constexpr uint64_t skb_load_bytes_max_len = 16;
@@ -317,6 +318,16 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           }
           if (!has_const[4] || const_val[4] != 0) {
             throw string("unsupported bpf_read_branch_records flags; expected constant 0");
+          }
+        } else if (bpf_helper_is_get_ns_current_pid_tgid(insn._imm)) {
+          if (!has_const[1] || const_val[1] != 0) {
+            throw string("unsupported bpf_get_ns_current_pid_tgid dev; expected constant 0");
+          }
+          if (!has_const[2] || const_val[2] != 0) {
+            throw string("unsupported bpf_get_ns_current_pid_tgid ino; expected constant 0");
+          }
+          if (!has_const[4] || const_val[4] != pidns_info_len) {
+            throw string("unsupported bpf_get_ns_current_pid_tgid size; expected constant 8-byte bpf_pidns_info");
           }
         } else if (bpf_helper_is_get_stackid(insn._imm)) {
           if (!has_original_ctx[1]) {

@@ -295,6 +295,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(copy_from_user)
       MAPPER(jiffies64)
       MAPPER(read_branch_records)
+      MAPPER(get_ns_current_pid_tgid)
       MAPPER(get_netns_cookie)
       MAPPER(ktime_get_boot_ns)
       MAPPER(skb_cgroup_id)
@@ -1161,6 +1162,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_stack: regs = {1, 2, 3, 4}; return;
         case BPF_FUNC_get_branch_snapshot: regs = {1, 2, 3}; return;
         case BPF_FUNC_read_branch_records: regs = {1, 2, 3, 4}; return;
+        case BPF_FUNC_get_ns_current_pid_tgid: regs = {1, 2, 3, 4}; return;
         case BPF_FUNC_copy_from_user: regs = {1, 2, 3}; return;
         case BPF_FUNC_jiffies64: return;
         case BPF_FUNC_get_netns_cookie: regs = {1}; return;
@@ -1269,6 +1271,7 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_get_func_arg: mem_access_regs = {3}; return;
       case BPF_FUNC_get_func_ret: mem_access_regs = {2}; return;
       case BPF_FUNC_read_branch_records: mem_access_regs = {2}; return;
+      case BPF_FUNC_get_ns_current_pid_tgid: mem_access_regs = {3}; return;
       case BPF_FUNC_copy_from_user: mem_access_regs = {1, 3}; return;
       case BPF_FUNC_tail_call: mem_access_regs = {1}; return;
       case BPF_FUNC_xdp_adjust_head: mem_access_regs = {1}; return;

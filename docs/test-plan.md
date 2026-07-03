@@ -53,8 +53,9 @@ runs CTest. CTest covers:
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
   bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
-  and `get_stack` symbolic writes, `get_stackid` symbolic ids over stack-trace
-  maps, `ringbuf_query` symbolic snapshots over ringbuf maps,
+  and `get_stack` symbolic writes, `get_ns_current_pid_tgid` symbolic
+  pid/tgid writes, `get_stackid` symbolic ids over stack-trace maps,
+  `ringbuf_query` symbolic snapshots over ringbuf maps,
   `perf_event_read` symbolic counters over perf-event arrays, concrete
   counterexamples, and unsupported-helper or unsupported-map `UNKNOWN`.
 
@@ -138,6 +139,7 @@ invocations, and emits:
 - `get_branch_snapshot` bounded symbolic branch-entry copy equivalence;
 - `read_branch_records` original-context single-entry symbolic branch-record
   copy equivalence;
+- `get_ns_current_pid_tgid` zero-namespace symbolic pid/tgid copy equivalence;
 - `get_stackid` original-context stack-trace-map symbolic id equivalence;
 - `ringbuf_query` ringbuf-map symbolic-snapshot equivalence;
 - `perf_event_read` perf-event-array symbolic-counter equivalence;
@@ -164,15 +166,16 @@ The current test suite does not prove support for:
   `probe_read`/`copy_from_user` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
-  `probe_read_str`/`get_stack`/`get_branch_snapshot`/`read_branch_records`
-  symbolic writes plus `get_func_arg` argument writes and `get_func_ret`
-  return-value writes,
+  `probe_read_str`/`get_stack`/`get_branch_snapshot`/`read_branch_records`/
+  `get_ns_current_pid_tgid` symbolic writes plus `get_func_arg` argument
+  writes and `get_func_ret` return-value writes,
   `get_stackid` symbolic ids, `ringbuf_query` symbolic snapshots,
   `perf_event_read` symbolic counters, and `csum_diff` zero-length plus
   4-byte modeled-memory diff;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
-  `get_branch_snapshot`/`read_branch_records` symbolic writes,
+  `get_branch_snapshot`/`read_branch_records`/`get_ns_current_pid_tgid`
+  symbolic writes,
   `get_func_arg` argument writes, `get_func_ret` return-value writes,
   `get_stackid` stack-trace-map ids, `ringbuf_query` ringbuf snapshots,
   `perf_event_read` perf-event-array counters, `csum_diff` zero-length plus
@@ -240,6 +243,10 @@ The current test suite does not prove support for:
   context, flags other than 0, exact branch records, hardware availability,
   size-query flags, exact return length/error coupling, and sizes other than
   one 24-byte entry;
+- `bpf_get_ns_current_pid_tgid` `dev`/`ino` values other than static 0, sizes
+  other than static 8-byte `bpf_pidns_info`, destination pointers outside
+  modeled memory, exact pid/tgid ranges, namespace lookup failures, and exact
+  return/error coupling;
 - `bpf_get_stackid` arguments other than the original context, map types other
   than `BPF_MAP_TYPE_STACK_TRACE`, flags other than 0, stack trace contents,
   and exact return id/error coupling;

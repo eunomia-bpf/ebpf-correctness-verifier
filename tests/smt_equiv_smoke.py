@@ -43,6 +43,7 @@ from ebpf_fixtures import (
     get_func_arg_first_byte_mask,
     get_func_arg_cnt_mask,
     get_func_ret_first_byte_mask,
+    get_ns_current_pid_tgid_first_byte_mask,
     get_retval_mask,
     get_branch_snapshot_first_byte_mask,
     read_branch_records_first_byte_mask,
@@ -243,6 +244,11 @@ def main(argv: list[str]) -> int:
         read_branch_records_bad_ctx = tmp_path / "read-branch-records-bad-ctx.ins"
         read_branch_records_bad_size = tmp_path / "read-branch-records-bad-size.ins"
         read_branch_records_bad_flags = tmp_path / "read-branch-records-bad-flags.ins"
+        get_ns_pid_tgid_a = tmp_path / "get-ns-pid-tgid-a.ins"
+        get_ns_pid_tgid_b = tmp_path / "get-ns-pid-tgid-b.ins"
+        get_ns_pid_tgid_bad_dev = tmp_path / "get-ns-pid-tgid-bad-dev.ins"
+        get_ns_pid_tgid_bad_ino = tmp_path / "get-ns-pid-tgid-bad-ino.ins"
+        get_ns_pid_tgid_bad_size = tmp_path / "get-ns-pid-tgid-bad-size.ins"
         get_stackid_a = tmp_path / "get-stackid-a.ins"
         get_stackid_b = tmp_path / "get-stackid-b.ins"
         get_stackid_bad_ctx = tmp_path / "get-stackid-bad-ctx.ins"
@@ -614,6 +620,19 @@ def main(argv: list[str]) -> int:
         )
         read_branch_records_bad_flags.write_bytes(
             read_branch_records_first_byte_mask(7, flags=1)
+        )
+        get_ns_pid_tgid_a.write_bytes(get_ns_current_pid_tgid_first_byte_mask(7))
+        get_ns_pid_tgid_b.write_bytes(
+            get_ns_current_pid_tgid_first_byte_mask(15 - 8)
+        )
+        get_ns_pid_tgid_bad_dev.write_bytes(
+            get_ns_current_pid_tgid_first_byte_mask(7, dev=1)
+        )
+        get_ns_pid_tgid_bad_ino.write_bytes(
+            get_ns_current_pid_tgid_first_byte_mask(7, ino=1)
+        )
+        get_ns_pid_tgid_bad_size.write_bytes(
+            get_ns_current_pid_tgid_first_byte_mask(7, size=4)
         )
         get_stackid_a.write_bytes(get_stackid_mask(7))
         get_stackid_b.write_bytes(get_stackid_mask(7))
@@ -1054,6 +1073,7 @@ def main(argv: list[str]) -> int:
             (get_func_arg_a, get_func_arg_b),
             (get_func_ret_a, get_func_ret_b),
             (read_branch_records_a, read_branch_records_b),
+            (get_ns_pid_tgid_a, get_ns_pid_tgid_b),
             *[(copy_path, copy_path) for copy_path, _, _ in probe_read_str_variants],
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
@@ -1102,6 +1122,10 @@ def main(argv: list[str]) -> int:
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
 
+        code, payload, stderr = run_case(tool, ret0, get_ns_pid_tgid_a, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
         code, payload, stderr = run_case(
             tool, unsupported_helper, unsupported_helper, maps, desc
         )
@@ -1115,6 +1139,27 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported helper id" in payload["reason"], payload
+
+        for bad_ns_pid_tgid, expected_reason in [
+            (
+                get_ns_pid_tgid_bad_dev,
+                "unsupported bpf_get_ns_current_pid_tgid dev",
+            ),
+            (
+                get_ns_pid_tgid_bad_ino,
+                "unsupported bpf_get_ns_current_pid_tgid ino",
+            ),
+            (
+                get_ns_pid_tgid_bad_size,
+                "unsupported bpf_get_ns_current_pid_tgid size",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_ns_pid_tgid, bad_ns_pid_tgid, maps, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
 
         code, payload, stderr = run_case(tool, netns_bad_ctx, netns_bad_ctx, maps, desc)
         assert code == 2, (code, payload, stderr)

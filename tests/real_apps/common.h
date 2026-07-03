@@ -12,6 +12,11 @@ struct bpf_map_def {
   __u32 map_flags;
 };
 
+struct bpf_pidns_info {
+  __u32 pid;
+  __u32 tgid;
+};
+
 #define BPF_MAP_TYPE_HASH 1
 #define BPF_MAP_TYPE_ARRAY 2
 #define BPF_MAP_TYPE_PERF_EVENT_ARRAY 4
@@ -93,6 +98,9 @@ static long (*bpf_get_stack)(void *ctx, void *buf, __u32 size,
                              __u64 flags) = (void *)67;
 static long (*bpf_read_branch_records)(void *ctx, void *buf, __u32 size,
                                        __u64 flags) = (void *)119;
+static long (*bpf_get_ns_current_pid_tgid)(__u64 dev, __u64 ino,
+                                           struct bpf_pidns_info *nsdata,
+                                           __u32 size) = (void *)120;
 static __u64 (*bpf_get_netns_cookie)(void *ctx) = (void *)122;
 static __u64 (*bpf_ktime_get_boot_ns)(void) = (void *)125;
 static long (*bpf_copy_from_user)(void *dst, __u32 size,
