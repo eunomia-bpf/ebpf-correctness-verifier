@@ -144,8 +144,8 @@ The current modeled helper set is:
   visible 1..16-byte symbolic writes into modeled destination memory;
 - `bpf_get_stackid` for original context arguments, statically visible
   `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0;
-- `bpf_csum_diff` for the zero-length identity case where `from_size` and
-  `to_size` are statically visible 0;
+- `bpf_csum_diff` for statically visible 0-byte buffers and statically visible
+  4-byte buffers over modeled memory;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
   packet offsets, and statically visible 1..16-byte in-packet copies;
 - `bpf_skb_load_bytes_relative` for original skb context arguments,
@@ -265,12 +265,16 @@ return `UNKNOWN`. Stack-trace maps are not generic key/value maps in this
 backend; `map_lookup_elem`, `map_update_elem`, and `map_delete_elem` on them
 must return `UNKNOWN`.
 
-`bpf_csum_diff` is modeled only as the zero-length identity case. The raw
-loader requires `R2` (`from_size`) and `R4` (`to_size`) to be statically visible
-0. The SMT model returns the low 32 bits of `R5` (`seed`) zero-extended into
-`R0` and performs no memory access through `R1` or `R3`. Nonzero or dynamic
-buffer sizes, checksum arithmetic over source buffers, folding/carry details,
-and unmodeled source pointers remain unsupported and must return `UNKNOWN`.
+`bpf_csum_diff` is modeled for statically visible 0-byte buffers and statically
+visible 4-byte buffers over modeled memory. The raw loader requires `R2`
+(`from_size`) and `R4` (`to_size`) to be statically visible 0 or 4. The
+zero-length case returns the low 32 bits of `R5` (`seed`) zero-extended into
+`R0` and performs no memory access through `R1` or `R3`. For each 4-byte side,
+the SMT model reads one modeled u32 from `R1` (`from`) or `R3` (`to`) and folds
+the low and high 16-bit halves into the verifier's conservative checksum-diff
+sum, using the bitwise inverse for `from`. Other buffer sizes, dynamic sizes,
+wider checksum arithmetic, folding/carry details, and unmodeled source pointers
+remain unsupported and must return `UNKNOWN`.
 
 `bpf_skb_load_bytes` is modeled as a success-only packet copy helper for the
 original skb context argument. The raw loader requires `R2` packet offset and

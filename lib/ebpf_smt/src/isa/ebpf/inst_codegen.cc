@@ -37,8 +37,10 @@ uint64_t compute_get_stack_helper(uint64_t ctx, uint64_t dst, uint64_t size,
                                   simu_real& sr, bool chk_safety);
 uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
                                     uint64_t flags, prog_state& ps);
-uint64_t compute_csum_diff_helper(uint64_t from_size, uint64_t to_size,
-                                  uint64_t seed);
+uint64_t compute_csum_diff_helper(uint64_t from, uint64_t from_size,
+                                  uint64_t to, uint64_t to_size,
+                                  uint64_t seed, prog_state& ps,
+                                  simu_real& sr, bool chk_safety);
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
                                        uint64_t len, prog_state& ps,
                                        simu_real& sr, bool chk_safety);
@@ -60,6 +62,9 @@ uint64_t compute_xdp_store_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t 
 int reg_ptr_type_2_mem_table_type(int reg_type);
 int mem_table_type_2_reg_ptr_type(int mem_table_type);
 z3::expr smt_array_mem_set_same_input(smt_var& sv1, smt_var& sv2, int mem_sz, int mem_table_type, int map_id = -1);
+z3::expr predicate_ld_n_bytes(int n, z3::expr addr, smt_var& sv, z3::expr out,
+                              unsigned int block, z3::expr cond,
+                              bool enable_addr_off, bool is_win);
 
 z3::expr predicate_symbolic_u32_helper(z3::expr out, smt_var&sv);
 z3::expr predicate_symbolic_u64_helper(z3::expr out, smt_var& sv);
@@ -92,8 +97,11 @@ z3::expr predicate_get_stack_helper(z3::expr ctx, z3::expr dst, z3::expr size,
 z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
                                       z3::expr flags, z3::expr out,
                                       smt_var& sv);
-z3::expr predicate_csum_diff_helper(z3::expr from_size, z3::expr to_size,
-                                    z3::expr seed, z3::expr out);
+z3::expr predicate_csum_diff_helper(z3::expr from, z3::expr from_size,
+                                    z3::expr to, z3::expr to_size,
+                                    z3::expr seed, z3::expr out,
+                                    smt_var& sv, unsigned int block,
+                                    bool enable_addr_off, bool is_win);
 z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,
                                          z3::expr dst, z3::expr len,
                                          z3::expr out, smt_var& sv,
@@ -128,6 +136,41 @@ static constexpr unsigned int SKB_LOAD_BYTES_RELATIVE_START_MAC = 0;
 static constexpr unsigned int SKB_STORE_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int XDP_LOAD_BYTES_MODELED_MAX_LEN = 16;
 static constexpr unsigned int XDP_STORE_BYTES_MODELED_MAX_LEN = 16;
+static constexpr unsigned int CSUM_DIFF_MODELED_WORD_LEN = 4;
+static const char* CSUM_DIFF_UNSUPPORTED_SIZE =
+    "unsupported bpf_csum_diff size; expected constant 0 or 4-byte from/to buffers";
+
+static bool csum_diff_size_is_modeled(uint64_t size) {
+  return size == 0 || size == CSUM_DIFF_MODELED_WORD_LEN;
+}
+
+static uint32_t csum_diff_add_word32(uint32_t sum, uint32_t word) {
+  return sum + (word & 0xffffU) + (word >> 16);
+}
+
+static z3::expr csum_diff_add_word32_expr(z3::expr sum, z3::expr word) {
+  z3::expr zero16 = to_expr((uint64_t)0, 16);
+  z3::expr low = z3::concat(zero16, word.extract(15, 0));
+  z3::expr high = z3::concat(zero16, word.extract(31, 16));
+  return sum + low + high;
+}
+
+static z3::expr predicate_ld_n_bytes_if_possible(int n, z3::expr addr,
+                                                 smt_var& sv, z3::expr out,
+                                                 unsigned int block,
+                                                 z3::expr cond,
+                                                 bool enable_addr_off,
+                                                 bool is_win) {
+  vector<int> ids;
+  vector<mem_ptr_info> info_list;
+  sv.mem_var.get_mem_ptr_info(ids, info_list, addr);
+  if (ids.empty()) {
+    // Zero-length csum_diff permits NULL source pointers.
+    return !cond;
+  }
+  return predicate_ld_n_bytes(n, addr, sv, out, block, cond, enable_addr_off,
+                              is_win);
+}
 
 uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t r3,
                                  uint64_t r4, uint64_t r5, simu_real& sr, prog_state& ps) {
@@ -156,7 +199,7 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
       return compute_get_stackid_helper(r1, r2, r3, ps);
     case BPF_FUNC_csum_diff:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
-      return compute_csum_diff_helper(r2, r4, r5);
+      return compute_csum_diff_helper(r1, r2, r3, r4, r5, ps, sr, chk_safety);
     case BPF_FUNC_tail_call: ps.reg_safety_chk(0, vector<int> {1, 2, 3}); return compute_tail_call_helper(r1, r2, r3, ps);
     case BPF_FUNC_get_current_comm: ps.reg_safety_chk(0, vector<int> {1, 2}); return compute_get_current_comm_helper(r1, r2, ps, sr, chk_safety);
     case BPF_FUNC_skb_load_bytes:
@@ -538,12 +581,34 @@ uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
   return compute_symbolic_u64_helper(ps);
 }
 
-uint64_t compute_csum_diff_helper(uint64_t from_size, uint64_t to_size,
-                                  uint64_t seed) {
-  if (from_size != 0 || to_size != 0) {
-    throw string("unsupported bpf_csum_diff size; expected zero-length from/to buffers");
+uint64_t compute_csum_diff_helper(uint64_t from, uint64_t from_size,
+                                  uint64_t to, uint64_t to_size,
+                                  uint64_t seed, prog_state& ps,
+                                  simu_real& sr, bool chk_safety) {
+  if (!csum_diff_size_is_modeled(from_size) ||
+      !csum_diff_size_is_modeled(to_size)) {
+    throw string(CSUM_DIFF_UNSUPPORTED_SIZE);
   }
-  return seed & 0xffffffffULL;
+
+  bool stack_aligned_chk = false;
+  uint32_t sum = (uint32_t)seed;
+  if (from_size == CSUM_DIFF_MODELED_WORD_LEN) {
+    uint64_t real_addr_from = get_real_addr_by_simu(from, ps._mem, sr,
+                                                    ps.get_reg_type(1),
+                                                    from_size);
+    ps.memory_access_and_safety_chk(real_addr_from, from_size, chk_safety,
+                                    true, stack_aligned_chk);
+    sum = csum_diff_add_word32(sum, ~ld_u32_from_addr((uint8_t*)real_addr_from));
+  }
+  if (to_size == CSUM_DIFF_MODELED_WORD_LEN) {
+    uint64_t real_addr_to = get_real_addr_by_simu(to, ps._mem, sr,
+                                                  ps.get_reg_type(3),
+                                                  to_size);
+    ps.memory_access_and_safety_chk(real_addr_to, to_size, chk_safety,
+                                    true, stack_aligned_chk);
+    sum = csum_diff_add_word32(sum, ld_u32_from_addr((uint8_t*)real_addr_to));
+  }
+  return (uint64_t)sum;
 }
 
 uint64_t compute_skb_load_bytes_helper(uint64_t ctx, uint64_t offset, uint64_t dst,
@@ -2269,7 +2334,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
   } else if (bpf_helper_is_get_stackid(func_id)) {
     return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
   } else if (bpf_helper_is_csum_diff(func_id)) {
-    return predicate_csum_diff_helper(r2, r4, r5, r0);
+    return predicate_csum_diff_helper(r1, r2, r3, r4, r5, r0, sv, block,
+                                      enable_addr_off, is_win);
   } else if (func_id == BPF_FUNC_get_current_comm) {
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_skb_load_bytes) {
@@ -2453,11 +2519,38 @@ z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
          predicate_symbolic_u64_helper(out, sv);
 }
 
-z3::expr predicate_csum_diff_helper(z3::expr from_size, z3::expr to_size,
-                                    z3::expr seed, z3::expr out) {
-  return (from_size == to_expr((uint64_t)0)) &&
-         (to_size == to_expr((uint64_t)0)) &&
-         (out == z3::concat(to_expr((int32_t)0, 32), seed.extract(31, 0)));
+z3::expr predicate_csum_diff_helper(z3::expr from, z3::expr from_size,
+                                    z3::expr to, z3::expr to_size,
+                                    z3::expr seed, z3::expr out,
+                                    smt_var& sv, unsigned int block,
+                                    bool enable_addr_off, bool is_win) {
+  z3::expr from_is_zero = from_size == to_expr((uint64_t)0);
+  z3::expr from_is_word =
+      from_size == to_expr((uint64_t)CSUM_DIFF_MODELED_WORD_LEN);
+  z3::expr to_is_zero = to_size == to_expr((uint64_t)0);
+  z3::expr to_is_word =
+      to_size == to_expr((uint64_t)CSUM_DIFF_MODELED_WORD_LEN);
+
+  z3::expr f = (from_is_zero || from_is_word) &&
+               (to_is_zero || to_is_word);
+  z3::expr sum = seed.extract(31, 0);
+  z3::expr from_word = sv.new_var(CSUM_DIFF_MODELED_WORD_LEN * NUM_BYTE_BITS);
+  f = f && predicate_ld_n_bytes_if_possible(CSUM_DIFF_MODELED_WORD_LEN, from,
+                                            sv, from_word, block,
+                                            from_is_word, enable_addr_off,
+                                            is_win);
+  z3::expr with_from = csum_diff_add_word32_expr(
+      sum, from_word ^ to_expr((uint64_t)0xffffffff, 32));
+  sum = z3::ite(from_is_word, with_from, sum);
+
+  z3::expr to_word = sv.new_var(CSUM_DIFF_MODELED_WORD_LEN * NUM_BYTE_BITS);
+  f = f && predicate_ld_n_bytes_if_possible(CSUM_DIFF_MODELED_WORD_LEN, to,
+                                            sv, to_word, block, to_is_word,
+                                            enable_addr_off, is_win);
+  z3::expr with_to = csum_diff_add_word32_expr(sum, to_word);
+  sum = z3::ite(to_is_word, with_to, sum);
+
+  return f && (out == SET_HIGHER32_ZERO(sum));
 }
 
 z3::expr predicate_skb_load_bytes_helper(z3::expr ctx, z3::expr offset,

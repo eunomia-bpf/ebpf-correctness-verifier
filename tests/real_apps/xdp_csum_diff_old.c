@@ -2,7 +2,9 @@
 
 SEC("xdp")
 int prog(void *ctx) {
-  long diff = bpf_csum_diff(0, 0, 0, 0, 0x12345678);
+  __u32 from = 0x00010002;
+  __u32 to = 0x00010005;
+  long diff = bpf_csum_diff(&from, sizeof(from), &to, sizeof(to), 0);
 
   return diff & 255;
 }

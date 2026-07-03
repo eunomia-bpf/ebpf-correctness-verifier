@@ -456,12 +456,46 @@ def csum_diff_seed_mask(
     seed: int = 0x12345678,
     from_size: int = 0,
     to_size: int = 0,
+    from_value: int | None = None,
+    to_value: int | None = None,
 ) -> bytes:
+    prefix: list[bytes] = []
+    if from_size == 4:
+        prefix.extend(
+            [
+                raw_insn(
+                    BPF_ALU64_MOV_K,
+                    dst=0,
+                    imm=0 if from_value is None else from_value,
+                ),
+                raw_insn(BPF_STX_MEM_W, dst=10, src=0, off=-8),
+                raw_insn(BPF_ALU64_MOV_X, dst=1, src=10),
+                raw_insn(BPF_ALU64_ADD_K, dst=1, imm=-8),
+            ]
+        )
+    else:
+        prefix.append(raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0))
+
+    if to_size == 4:
+        prefix.extend(
+            [
+                raw_insn(
+                    BPF_ALU64_MOV_K,
+                    dst=0,
+                    imm=0 if to_value is None else to_value,
+                ),
+                raw_insn(BPF_STX_MEM_W, dst=10, src=0, off=-16),
+                raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+                raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-16),
+            ]
+        )
+    else:
+        prefix.append(raw_insn(BPF_ALU64_MOV_K, dst=3, imm=0))
+
     return b"".join(
-        [
-            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0),
+        prefix
+        + [
             raw_insn(BPF_ALU64_MOV_K, dst=2, imm=from_size),
-            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=0),
             raw_insn(BPF_ALU64_MOV_K, dst=4, imm=to_size),
             raw_insn(BPF_ALU64_MOV_K, dst=5, imm=seed),
             raw_insn(BPF_CALL, imm=BPF_FUNC_CSUM_DIFF),

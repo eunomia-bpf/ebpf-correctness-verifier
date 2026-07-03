@@ -1836,7 +1836,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "unsupported csum_diff nonzero or dynamic from/to sizes outside the zero-length identity subset",
+            "unsupported csum_diff sizes outside static 0/4-byte modeled-memory buffers",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -1959,7 +1959,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "csum_diff zero-length seed identity equivalence",
+            "csum_diff zero-length seed identity and 4-byte modeled-memory diff equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
@@ -2000,7 +2000,7 @@ class CliTests(unittest.TestCase):
             result["known_gaps"],
         )
         self.assertIn(
-            "bpf_csum_diff nonzero or dynamic from/to sizes, checksum arithmetic over buffers, folding/carry details, and source pointers outside modeled memory",
+            "bpf_csum_diff sizes other than static 0 or 4 bytes, dynamic sizes, wider checksum arithmetic, folding/carry details, and source pointers outside modeled memory",
             result["known_gaps"],
         )
         self.assertIn(

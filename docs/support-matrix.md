@@ -134,11 +134,13 @@ return-length/error relation remain outside the modeled slice.
 shared across old and new programs by call sequence. Stack trace contents,
 nonzero flags, modified context arguments, non-stack-trace maps, and exact
 return id/error coupling remain outside the modeled slice.
-`csum_diff` is modeled only for the zero-length identity case: `from_size` and
-`to_size` must be statically visible 0, and the helper returns the low 32 bits
-of `seed` zero-extended into `R0`. Nonzero or dynamic buffer sizes, checksum
-arithmetic over source buffers, folding/carry details, and unmodeled source
-pointers remain unsupported and return `UNKNOWN`.
+`csum_diff` is modeled for statically visible 0-byte buffers and statically
+visible 4-byte buffers in modeled memory. The zero-length case returns the low
+32 bits of `seed` zero-extended into `R0`; the 4-byte case reads one modeled
+u32 from each nonzero `from`/`to` side and applies the verifier's conservative
+checksum-diff model. Other buffer sizes, dynamic sizes, wider checksum
+arithmetic, folding/carry details, and unmodeled source pointers remain
+unsupported and return `UNKNOWN`.
 `skb_load_bytes` is modeled for original skb context arguments with statically
 visible packet offsets and 1..16-byte lengths that stay within the modeled
 packet. The helper copies packet bytes into the destination buffer and returns

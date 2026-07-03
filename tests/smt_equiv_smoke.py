@@ -216,6 +216,8 @@ def main(argv: list[str]) -> int:
         get_stackid_bad_flags = tmp_path / "get-stackid-bad-flags.ins"
         csum_diff_a = tmp_path / "csum-diff-a.ins"
         csum_diff_b = tmp_path / "csum-diff-b.ins"
+        csum_diff_words_a = tmp_path / "csum-diff-words-a.ins"
+        csum_diff_words_b = tmp_path / "csum-diff-words-b.ins"
         csum_diff_seed = tmp_path / "csum-diff-seed.ins"
         csum_diff_bad_size = tmp_path / "csum-diff-bad-size.ins"
         copy_from_user_copy = tmp_path / "copy-from-user-copy.ins"
@@ -519,8 +521,28 @@ def main(argv: list[str]) -> int:
         get_stackid_bad_flags.write_bytes(get_stackid_mask(7, flags=1))
         csum_diff_a.write_bytes(csum_diff_seed_mask(255))
         csum_diff_b.write_bytes(csum_diff_seed_mask(255))
+        csum_diff_words_a.write_bytes(
+            csum_diff_seed_mask(
+                255,
+                seed=0,
+                from_size=4,
+                to_size=4,
+                from_value=0x00010002,
+                to_value=0x00010005,
+            )
+        )
+        csum_diff_words_b.write_bytes(
+            csum_diff_seed_mask(
+                255,
+                seed=0,
+                from_size=4,
+                to_size=4,
+                from_value=0x00010002,
+                to_value=0x00010005,
+            )
+        )
         csum_diff_seed.write_bytes(return_constant(0x78))
-        csum_diff_bad_size.write_bytes(csum_diff_seed_mask(255, from_size=4))
+        csum_diff_bad_size.write_bytes(csum_diff_seed_mask(255, from_size=8))
         for copy_path, bad_size_path, helper_id in probe_read_variants:
             copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
             bad_size_path.write_bytes(
@@ -767,6 +789,22 @@ def main(argv: list[str]) -> int:
         assert payload["result"] == "PASS", payload
 
         code, payload, stderr = run_case(tool, csum_diff_a, ret1, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool, csum_diff_words_a, csum_diff_words_b, maps, desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(tool, csum_diff_words_a, ret1, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, csum_diff_words_a, csum_diff_seed, maps, desc
+        )
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
 
