@@ -142,6 +142,8 @@ The current modeled helper set is:
   into modeled destination memory;
 - `bpf_get_stack` for original context arguments, flags 0, and statically
   visible 1..16-byte symbolic writes into modeled destination memory;
+- `bpf_get_branch_snapshot` for flags 0 and statically visible 1..16-byte
+  symbolic branch-entry writes into modeled destination memory;
 - `bpf_get_stackid` for original context arguments, statically visible
   `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0;
 - `bpf_csum_diff` for statically visible 0-byte buffers and statically visible
@@ -252,6 +254,16 @@ yet encode stack bytes, nonzero flags, or the exact relation between return
 length, error values, and written bytes. Modified contexts, dynamic sizes,
 static sizes outside 1..16, and nonzero flags remain unsupported and must
 return `UNKNOWN`.
+
+`bpf_get_branch_snapshot` is modeled for flags 0 and statically visible
+destination sizes from 1 through 16. The raw loader requires `R2` to be a
+constant in that size range and `R3` to be constant 0. The SMT model writes
+that many symbolic bytes, shared across old and new programs by call sequence,
+into the `R1` destination buffer and returns a shared symbolic signed 64-bit
+value. It intentionally does not encode exact branch records, hardware
+availability, or the exact relation between return length, error values, and
+written bytes. Dynamic sizes, static sizes outside 1..16, and nonzero flags
+remain unsupported and must return `UNKNOWN`.
 
 `bpf_get_stackid` is modeled for the original context argument, statically
 visible `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0. The raw loader requires

@@ -1147,6 +1147,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_probe_read_user_str: regs = {1, 2, 3}; return;
         case BPF_FUNC_probe_read_kernel_str: regs = {1, 2, 3}; return;
         case BPF_FUNC_get_stack: regs = {1, 2, 3, 4}; return;
+        case BPF_FUNC_get_branch_snapshot: regs = {1, 2, 3}; return;
         case BPF_FUNC_copy_from_user: regs = {1, 2, 3}; return;
         case BPF_FUNC_jiffies64: return;
         case BPF_FUNC_get_netns_cookie: regs = {1}; return;
@@ -1245,6 +1246,7 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_probe_read_user_str: mem_access_regs = {1}; return;
       case BPF_FUNC_probe_read_kernel_str: mem_access_regs = {1}; return;
       case BPF_FUNC_get_stack: mem_access_regs = {2}; return;
+      case BPF_FUNC_get_branch_snapshot: mem_access_regs = {1}; return;
       case BPF_FUNC_copy_from_user: mem_access_regs = {1, 3}; return;
       case BPF_FUNC_tail_call: mem_access_regs = {1}; return;
       case BPF_FUNC_xdp_adjust_head: mem_access_regs = {1}; return;

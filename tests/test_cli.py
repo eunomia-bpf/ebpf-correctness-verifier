@@ -1629,6 +1629,10 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["get_stack"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["get_branch_snapshot"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_stackid"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1832,6 +1836,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported get_branch_snapshot size or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_stackid ctx, map, or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1955,6 +1963,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "get_branch_snapshot bounded symbolic branch-entry copy equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_stackid original-ctx stack-trace-map symbolic id equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1993,6 +2005,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_stack arguments other than the original context, flags other than 0, stack bytes, exact return length/error coupling, and sizes outside 1..16 bytes",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_branch_snapshot flags other than 0, exact branch records, hardware availability, exact return length/error coupling, and sizes outside 1..16 bytes",
             result["known_gaps"],
         )
         self.assertIn(

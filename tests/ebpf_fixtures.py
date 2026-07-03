@@ -72,6 +72,7 @@ BPF_FUNC_GET_CURRENT_TASK_BTF = 158
 BPF_FUNC_KTIME_GET_COARSE_NS = 160
 BPF_FUNC_GET_FUNC_IP = 173
 BPF_FUNC_GET_ATTACH_COOKIE = 174
+BPF_FUNC_GET_BRANCH_SNAPSHOT = 176
 BPF_FUNC_XDP_GET_BUFF_LEN = 188
 BPF_FUNC_XDP_LOAD_BYTES = 189
 BPF_FUNC_XDP_STORE_BYTES = 190
@@ -424,6 +425,25 @@ def get_stack_first_byte_mask(
             raw_insn(BPF_ALU64_MOV_K, dst=3, imm=size),
             raw_insn(BPF_ALU64_MOV_K, dst=4, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_GET_STACK),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def get_branch_snapshot_first_byte_mask(
+    mask: int,
+    size: int = 8,
+    flags: int = 0,
+) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_X, dst=1, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=1, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=size),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_GET_BRANCH_SNAPSHOT),
             raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),

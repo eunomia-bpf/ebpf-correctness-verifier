@@ -87,6 +87,8 @@ static __u64 (*bpf_get_current_task_btf)(void) = (void *)158;
 static __u64 (*bpf_ktime_get_coarse_ns)(void) = (void *)160;
 static __u64 (*bpf_get_func_ip)(void *ctx) = (void *)173;
 static __u64 (*bpf_get_attach_cookie)(void *ctx) = (void *)174;
+static long (*bpf_get_branch_snapshot)(void *entries, __u32 size,
+                                       __u64 flags) = (void *)176;
 static __u64 (*bpf_xdp_get_buff_len)(void *ctx) = (void *)188;
 static long (*bpf_xdp_load_bytes)(void *ctx, __u32 offset, void *buf,
                                   __u32 len) = (void *)189;

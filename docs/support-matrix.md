@@ -63,6 +63,7 @@ extraction rather than silently modeled as ordinary maps.
 | `copy_from_user` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stack` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_branch_snapshot` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_stackid` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `csum_diff` | Modeled subset | raw smoke, XDP real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -128,6 +129,11 @@ return-length/error relation remain outside the modeled slice.
 visible 1..16-byte destination buffers as symbolic writes with a symbolic
 signed 64-bit return shared across old and new programs by call sequence.
 Exact stack bytes, nonzero flags, modified context arguments, and the exact
+return-length/error relation remain outside the modeled slice.
+`get_branch_snapshot` is modeled for flags 0 and statically visible
+1..16-byte destination buffers as symbolic branch-entry writes with a symbolic
+signed 64-bit return shared across old and new programs by call sequence.
+Exact branch records, hardware availability, nonzero flags, and the exact
 return-length/error relation remain outside the modeled slice.
 `get_stackid` is modeled for original context arguments, statically visible
 `BPF_MAP_TYPE_STACK_TRACE` maps, and flags 0 as a symbolic signed 64-bit return
