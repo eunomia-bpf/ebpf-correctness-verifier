@@ -300,6 +300,13 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           if (!has_original_ctx[1]) {
             throw string("unsupported BPF_FUNC_get_func_ret ctx; expected original context argument");
           }
+        } else if (bpf_helper_is_get_func_arg(insn._imm)) {
+          if (!has_original_ctx[1]) {
+            throw string("unsupported BPF_FUNC_get_func_arg ctx; expected original context argument");
+          }
+          if (!has_const[2] || const_val[2] != 0) {
+            throw string("unsupported bpf_get_func_arg n; expected constant 0");
+          }
         } else if (bpf_helper_is_read_branch_records(insn._imm)) {
           if (!has_original_ctx[1]) {
             throw string("unsupported BPF_FUNC_read_branch_records ctx; expected original context argument");

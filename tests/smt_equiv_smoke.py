@@ -40,6 +40,7 @@ from ebpf_fixtures import (
     current_uid_gid_mask,
     attach_cookie_mask,
     func_ip_mask,
+    get_func_arg_first_byte_mask,
     get_func_arg_cnt_mask,
     get_func_ret_first_byte_mask,
     get_retval_mask,
@@ -228,6 +229,10 @@ def main(argv: list[str]) -> int:
         branch_snapshot_b = tmp_path / "branch-snapshot-b.ins"
         branch_snapshot_bad_size = tmp_path / "branch-snapshot-bad-size.ins"
         branch_snapshot_bad_flags = tmp_path / "branch-snapshot-bad-flags.ins"
+        get_func_arg_a = tmp_path / "get-func-arg-a.ins"
+        get_func_arg_b = tmp_path / "get-func-arg-b.ins"
+        get_func_arg_bad_ctx = tmp_path / "get-func-arg-bad-ctx.ins"
+        get_func_arg_bad_index = tmp_path / "get-func-arg-bad-index.ins"
         get_func_ret_a = tmp_path / "get-func-ret-a.ins"
         get_func_ret_b = tmp_path / "get-func-ret-b.ins"
         get_func_ret_bad_ctx = tmp_path / "get-func-ret-bad-ctx.ins"
@@ -576,6 +581,14 @@ def main(argv: list[str]) -> int:
         )
         branch_snapshot_bad_flags.write_bytes(
             get_branch_snapshot_first_byte_mask(7, flags=1)
+        )
+        get_func_arg_a.write_bytes(get_func_arg_first_byte_mask(7))
+        get_func_arg_b.write_bytes(get_func_arg_first_byte_mask(15 - 8))
+        get_func_arg_bad_ctx.write_bytes(
+            get_func_arg_first_byte_mask(7, original_ctx=False)
+        )
+        get_func_arg_bad_index.write_bytes(
+            get_func_arg_first_byte_mask(7, arg_index=1)
         )
         get_func_ret_a.write_bytes(get_func_ret_first_byte_mask(7))
         get_func_ret_b.write_bytes(get_func_ret_first_byte_mask(7))
@@ -1016,6 +1029,7 @@ def main(argv: list[str]) -> int:
             (comm_small_a, comm_small_b),
             (get_stack_a, get_stack_b),
             (branch_snapshot_a, branch_snapshot_b),
+            (get_func_arg_a, get_func_arg_b),
             (get_func_ret_a, get_func_ret_b),
             (read_branch_records_a, read_branch_records_b),
             *[(copy_path, copy_path) for copy_path, _, _ in probe_read_str_variants],
@@ -1057,6 +1071,10 @@ def main(argv: list[str]) -> int:
         assert payload["result"] == "FAIL", payload
 
         code, payload, stderr = run_case(tool, ret0, get_func_ret_a, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(tool, ret0, get_func_arg_a, maps, desc)
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
 
@@ -1132,6 +1150,20 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported BPF_FUNC_get_func_ret ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, get_func_arg_bad_ctx, get_func_arg_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_func_arg ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, get_func_arg_bad_index, get_func_arg_bad_index, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported bpf_get_func_arg n" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, ancestor_cgroup_level1, ancestor_cgroup_level1, maps, desc

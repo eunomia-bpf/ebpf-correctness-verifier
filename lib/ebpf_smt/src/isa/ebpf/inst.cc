@@ -305,6 +305,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_func_ip)
       MAPPER(get_attach_cookie)
       MAPPER(get_branch_snapshot)
+      MAPPER(get_func_arg)
       MAPPER(get_func_ret)
       MAPPER(get_func_arg_cnt)
       MAPPER(get_retval)
@@ -1169,6 +1170,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_ktime_get_coarse_ns: return;
         case BPF_FUNC_get_func_ip: regs = {1}; return;
         case BPF_FUNC_get_attach_cookie: regs = {1}; return;
+        case BPF_FUNC_get_func_arg: regs = {1, 2, 3}; return;
         case BPF_FUNC_get_func_ret: regs = {1, 2}; return;
         case BPF_FUNC_get_func_arg_cnt: regs = {1}; return;
         case BPF_FUNC_get_retval: return;
@@ -1260,6 +1262,7 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_probe_read_kernel_str: mem_access_regs = {1}; return;
       case BPF_FUNC_get_stack: mem_access_regs = {2}; return;
       case BPF_FUNC_get_branch_snapshot: mem_access_regs = {1}; return;
+      case BPF_FUNC_get_func_arg: mem_access_regs = {3}; return;
       case BPF_FUNC_get_func_ret: mem_access_regs = {2}; return;
       case BPF_FUNC_read_branch_records: mem_access_regs = {2}; return;
       case BPF_FUNC_copy_from_user: mem_access_regs = {1, 3}; return;

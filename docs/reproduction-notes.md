@@ -49,7 +49,8 @@ read-only symbolic scalar helpers such as `get_prandom_u32`, `ktime_get_ns`,
 modern ktime helpers, pid/tgid, uid/gid, CPU, NUMA, cgroup id, and current-task
 helpers, `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`,
-`get_func_ret` / `get_func_arg_cnt` original-context tracing lookups,
+`get_func_arg` / `get_func_ret` / `get_func_arg_cnt` original-context tracing
+lookups,
 `get_retval` cgroup return-value reads,
 `skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
 `skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet copies,

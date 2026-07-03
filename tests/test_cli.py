@@ -1799,6 +1799,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["get_func_arg"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_func_ret"]["status"],
             "modeled-subset",
         )
@@ -1942,6 +1946,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported get_func_arg ctx or argument indices outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_func_arg_cnt ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -2082,6 +2090,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "get_func_ip/get_attach_cookie original-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_func_arg original-ctx arg0 symbolic copy equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
@@ -2255,6 +2267,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_func_ip, bpf_get_attach_cookie, and bpf_get_func_arg_cnt arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_func_arg arguments other than the original context, argument indices other than constant 0, destination pointers outside modeled memory, exact argument values, exact return/error coupling, and fentry/fexit attach metadata",
             result["known_gaps"],
         )
         self.assertIn(

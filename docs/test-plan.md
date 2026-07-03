@@ -43,7 +43,8 @@ runs CTest. CTest covers:
   lookup, `get_current_task`, `get_current_task_btf`,
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
   `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`,
-  `get_func_ret` / `get_func_arg_cnt` original-context tracing lookups,
+  `get_func_arg` / `get_func_ret` / `get_func_arg_cnt` original-context
+  tracing lookups,
   `get_retval` cgroup return-value reads,
   `skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
   `skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet
@@ -118,6 +119,7 @@ invocations, and emits:
 - `xdp_get_buff_len` original-XDP-context symbolic scalar equivalence;
 - `get_func_ip`, `get_attach_cookie`, and `get_func_arg_cnt`
   original-context symbolic scalar equivalence;
+- `get_func_arg` original-context argument-0 symbolic copy equivalence;
 - `get_func_ret` original-context symbolic return-value copy equivalence;
 - `get_retval` cgroup symbolic scalar equivalence;
 - `get_current_task` symbolic pointer equivalence;
@@ -160,14 +162,15 @@ The current test suite does not prove support for:
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
   `probe_read_str`/`get_stack`/`get_branch_snapshot`/`read_branch_records`
-  symbolic writes plus `get_func_ret` return-value writes,
+  symbolic writes plus `get_func_arg` argument writes and `get_func_ret`
+  return-value writes,
   `get_stackid` symbolic ids, `ringbuf_query` symbolic snapshots,
   `perf_event_read` symbolic counters, and `csum_diff` zero-length plus
   4-byte modeled-memory diff;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
   `get_branch_snapshot`/`read_branch_records` symbolic writes,
-  `get_func_ret` return-value writes,
+  `get_func_arg` argument writes, `get_func_ret` return-value writes,
   `get_stackid` stack-trace-map ids, `ringbuf_query` ringbuf snapshots,
   `perf_event_read` perf-event-array counters, `csum_diff` zero-length plus
   4-byte modeled-memory diff,
@@ -202,6 +205,10 @@ The current test suite does not prove support for:
   constraints;
 - `bpf_get_func_ip`, `bpf_get_attach_cookie`, and `bpf_get_func_arg_cnt`
   arguments other than the original context;
+- `bpf_get_func_arg` arguments other than the original context, argument
+  indices other than constant 0, destination pointers outside modeled memory,
+  exact argument values, exact return/error coupling, and fentry/fexit attach
+  metadata;
 - `bpf_get_func_ret` arguments other than the original context, destination
   pointers outside modeled memory, exact return/error coupling, and
   fentry/fexit attach metadata;

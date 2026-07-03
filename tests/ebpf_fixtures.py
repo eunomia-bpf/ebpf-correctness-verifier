@@ -83,6 +83,7 @@ BPF_FUNC_KTIME_GET_COARSE_NS = 160
 BPF_FUNC_GET_FUNC_IP = 173
 BPF_FUNC_GET_ATTACH_COOKIE = 174
 BPF_FUNC_GET_BRANCH_SNAPSHOT = 176
+BPF_FUNC_GET_FUNC_ARG = 183
 BPF_FUNC_GET_FUNC_RET = 184
 BPF_FUNC_GET_FUNC_ARG_CNT = 185
 BPF_FUNC_GET_RETVAL = 186
@@ -870,6 +871,26 @@ def attach_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
 
 def get_func_arg_cnt_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_GET_FUNC_ARG_CNT, mask, original_ctx)
+
+
+def get_func_arg_first_byte_mask(
+    mask: int, original_ctx: bool = True, arg_index: int = 0
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=arg_index),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-16),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_GET_FUNC_ARG),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
 
 
 def get_func_ret_first_byte_mask(mask: int, original_ctx: bool = True) -> bytes:

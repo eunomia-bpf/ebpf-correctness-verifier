@@ -189,6 +189,8 @@ The current modeled helper set is:
 - `bpf_skb_cgroup_classid` for original skb context arguments;
 - `bpf_get_func_ip` for original tracing context arguments;
 - `bpf_get_attach_cookie` for original tracing context arguments;
+- `bpf_get_func_arg` for original tracing context arguments, statically
+  visible argument index 0, and modeled 8-byte destinations;
 - `bpf_get_func_ret` for original tracing context arguments and modeled
   8-byte destinations;
 - `bpf_get_func_arg_cnt` for original tracing context arguments;
@@ -231,6 +233,13 @@ restriction with a zero-extended symbolic 32-bit return.
 `bpf_skb_cgroup_classid` follow the same restriction for the original skb
 context with zero-extended symbolic 32-bit returns. `bpf_skb_cgroup_id` uses
 the original skb context restriction with a symbolic 64-bit return.
+`bpf_get_func_arg` is modeled only when `R1` is the original tracing context
+argument, `R2` is statically visible constant 0, and `R3` points to modeled
+memory. The helper writes one symbolic 64-bit traced-function argument value,
+shared across old and new programs by call sequence, to `R3` and returns 0.
+Dynamic or nonzero argument indices, destination pointers outside modeled
+memory, exact argument values, exact return/error coupling, and fentry/fexit
+attach metadata remain unsupported and must return `UNKNOWN`.
 `bpf_get_func_ret` is modeled only when `R1` is the original tracing context
 argument and `R2` points to modeled memory. The helper writes one symbolic
 64-bit traced-function return value, shared across old and new programs by

@@ -346,6 +346,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="fentry_get_func_arg_equivalent",
+        old_source="fentry_get_func_arg_old.c",
+        new_source="fentry_get_func_arg_new.c",
+        expected="PASS",
+        section="fentry/do_sys_openat2",
+    ),
+    CorpusCase(
         name="fexit_get_func_ret_equivalent",
         old_source="fexit_get_func_ret_old.c",
         new_source="fexit_get_func_ret_new.c",
