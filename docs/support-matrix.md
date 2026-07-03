@@ -9,7 +9,7 @@ slice. Anything outside this table should return `UNKNOWN`, not `PASS`.
 | --- | --- | --- |
 | constant scalar input | Modeled | Used for unknown sections and raw `.ins` smoke tests. |
 | packet pointer input | Modeled | Inferred for XDP sections or selected with `--smt-input-type pkt`. |
-| packet pointer pair / skb modes | Partial | CLI can generate descriptions, but real coverage is still narrow. |
+| packet pointer pair / skb modes | Partial | `skb` is inferred for TC classifier sections and can also be selected with `--smt-input-type skb`; real coverage is still narrow. |
 | loader-derived context structs | Not modeled | CO-RE/BTF context reconstruction is a known gap. |
 
 ## Map Metadata
@@ -59,6 +59,7 @@ extraction rather than silently modeled as ordinary maps.
 | `get_numa_node_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_current_cgroup_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_netns_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
+| `get_hash_recalc` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_socket_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
 | `get_socket_uid` | Modeled subset | raw smoke, XDP real-app corpus |
 | `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
@@ -74,10 +75,10 @@ multiple calls, or range constraints, so those remain known precision gaps.
 `get_current_task` and `get_current_task_btf` follow the same call-sequence
 model for the returned task pointer value; task lifetime, BTF task type, and
 dereference constraints remain outside the modeled slice.
-`get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_func_ip`, and
-`get_attach_cookie` are modeled only when the helper receives the original
-program context argument; modified or otherwise untracked context arguments
-remain unsupported and return `UNKNOWN`.
+`get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_hash_recalc`,
+`get_func_ip`, and `get_attach_cookie` are modeled only when the helper
+receives the original program context argument; modified or otherwise untracked
+context arguments remain unsupported and return `UNKNOWN`.
 `get_current_ancestor_cgroup_id` is modeled only for statically visible
 `ancestor_level` 0; other levels remain unsupported and return `UNKNOWN`.
 `get_current_comm` is modeled for the common `TASK_COMM_LEN` case only: the

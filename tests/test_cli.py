@@ -631,6 +631,62 @@ class CliTests(unittest.TestCase):
             self.assertEqual(result["result"], "PASS")
             self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
 
+    def test_smt_equivalence_backend_auto_infers_classifier_skb_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            obj = tmp_path / "prog.o"
+            obj.write_bytes(b"elf")
+            objcopy = make_executable(
+                tmp_path / "objcopy",
+                """\
+                #!/usr/bin/env sh
+                spec="${1#--dump-section=}"
+                section="${spec%%=*}"
+                out="${spec#*=}"
+                [ "$section" = "maps" ] && exit 1
+                [ "$section" = ".BTF" ] && exit 1
+                printf section > "$out"
+                """,
+            )
+            smt_equiv = make_executable(
+                tmp_path / "smt_equiv",
+                """\
+                #!/usr/bin/env sh
+                while [ "$#" -gt 0 ]; do
+                  case "$1" in
+                    --map) shift; map="$1" ;;
+                    --desc) shift; desc="$1" ;;
+                  esac
+                  shift
+                done
+                [ ! -s "$map" ] || exit 2
+                grep -q "pgm_input_type = 3" "$desc" || exit 2
+                grep -q "max_pkt_sz = 64" "$desc" || exit 2
+                exit 0
+                """,
+            )
+
+            completed = run_cli(
+                [
+                    "check",
+                    str(obj),
+                    str(obj),
+                    "--section",
+                    "classifier",
+                    "--equiv-backend",
+                    "smt",
+                    "--smt-equiv",
+                    str(smt_equiv),
+                    "--objcopy-bin",
+                    str(objcopy),
+                ]
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["result"], "PASS")
+            self.assertEqual(result["stages"][-1]["reason"], "smt_equivalence_pass")
+
     def test_smt_equivalence_backend_rejects_section_program_type_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -1571,6 +1627,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["get_hash_recalc"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_socket_cookie"]["status"],
             "modeled-subset",
         )
@@ -1648,6 +1708,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported get_hash_recalc ctx arguments outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_socket_cookie/get_socket_uid ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1703,6 +1767,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "get_hash_recalc original-skb-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_socket_cookie/get_socket_uid original-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1749,6 +1817,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_netns_cookie arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_hash_recalc arguments other than the original skb context",
             result["known_gaps"],
         )
         self.assertIn(

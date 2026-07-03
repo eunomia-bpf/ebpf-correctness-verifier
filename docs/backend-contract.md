@@ -107,7 +107,8 @@ Supported metadata paths:
   that map to extracted BTF metadata;
 - generated `.desc` metadata from `--smt-input-type` and
   `--smt-max-pkt-size`;
-- XDP section-prefix inference to packet input.
+- XDP section-prefix inference to packet input;
+- TC classifier section-prefix inference to skb input.
 
 Unsupported or malformed metadata must return `UNKNOWN`, not `PASS`. Map types
 outside hash, array, LRU hash, and their per-CPU variants, plus BTF map forms
@@ -137,6 +138,7 @@ The current modeled helper set is:
 - `bpf_get_numa_node_id`;
 - `bpf_get_current_cgroup_id`;
 - `bpf_get_netns_cookie` for original context arguments;
+- `bpf_get_hash_recalc` for original skb context arguments;
 - `bpf_get_socket_cookie` for original context arguments;
 - `bpf_get_socket_uid` for original context arguments;
 - `bpf_get_func_ip` for original tracing context arguments;
@@ -170,8 +172,10 @@ support.
 `bpf_get_netns_cookie`, `bpf_get_socket_cookie`, `bpf_get_func_ip`, and
 `bpf_get_attach_cookie` are modeled as symbolic 64-bit scalars only when `R1`
 is the original program context argument. `bpf_get_socket_uid` uses the same
-context restriction with a zero-extended symbolic 32-bit return. Modified
-context arguments remain unsupported and must return `UNKNOWN`.
+context restriction with a zero-extended symbolic 32-bit return.
+`bpf_get_hash_recalc` follows the same restriction for the original skb context
+with a zero-extended symbolic 32-bit return. Modified context arguments remain
+unsupported and must return `UNKNOWN`.
 
 `bpf_get_current_ancestor_cgroup_id` is modeled as a symbolic 64-bit scalar
 only when `R1` is a statically visible constant 0. Other ancestor levels remain

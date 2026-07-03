@@ -149,6 +149,13 @@ CASES = [
         expected="PASS",
     ),
     CorpusCase(
+        name="tc_hash_recalc_equivalent",
+        old_source="tc_hash_recalc_old.c",
+        new_source="tc_hash_recalc_new.c",
+        expected="PASS",
+        section="classifier",
+    ),
+    CorpusCase(
         name="tp_get_current_comm_equivalent",
         old_source="tp_get_current_comm_old.c",
         new_source="tp_get_current_comm_new.c",

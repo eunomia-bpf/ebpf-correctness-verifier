@@ -200,6 +200,7 @@ def build_capabilities() -> dict[str, object]:
                     "explicit old/new SMT .desc compatibility precheck",
                     "generated empty map environment",
                     "XDP section prefix to packet-input desc inference",
+                    "TC classifier section prefix to skb-input desc inference",
                     "constant-input desc generation for unknown sections",
                     "shared old/new SMT environment",
                     "system Z3 library integration",
@@ -222,6 +223,7 @@ def build_capabilities() -> dict[str, object]:
                     "jiffies64 symbolic-scalar equivalence",
                     "read-only scalar helper equivalence",
                     "get_netns_cookie original-ctx symbolic-scalar equivalence",
+                    "get_hash_recalc original-skb-ctx symbolic-scalar equivalence",
                     "get_socket_cookie/get_socket_uid original-ctx symbolic-scalar equivalence",
                     "get_func_ip/get_attach_cookie original-ctx symbolic-scalar equivalence",
                     "get_current_task symbolic-pointer equivalence",
@@ -247,6 +249,7 @@ def build_capabilities() -> dict[str, object]:
                     "unsupported map types outside modeled hash, array, LRU hash, and per-CPU variants",
                     "unsupported map_lookup_percpu_elem map types and CPU values outside the modeled subset",
                     "unsupported get_netns_cookie ctx arguments outside the modeled subset",
+                    "unsupported get_hash_recalc ctx arguments outside the modeled subset",
                     "unsupported get_socket_cookie/get_socket_uid ctx arguments outside the modeled subset",
                     "unsupported get_func_ip/get_attach_cookie ctx arguments outside the modeled subset",
                     "unsupported get_current_ancestor_cgroup_id levels outside the modeled subset",
@@ -331,6 +334,10 @@ def build_capabilities() -> dict[str, object]:
                 "status": "modeled-subset",
                 "notes": "symbolic 64-bit scalar return for original context arguments shared across old/new programs by call sequence; modified ctx arguments return UNKNOWN",
             },
+            "get_hash_recalc": {
+                "status": "modeled-subset",
+                "notes": "symbolic 32-bit scalar return for original skb context arguments shared across old/new programs by call sequence; modified ctx arguments return UNKNOWN",
+            },
             "get_socket_cookie": {
                 "status": "modeled-subset",
                 "notes": "symbolic 64-bit scalar return for original context arguments shared across old/new programs by call sequence; modified ctx arguments return UNKNOWN",
@@ -413,6 +420,7 @@ def build_capabilities() -> dict[str, object]:
             "helper coverage beyond map lookup/update/delete, bounded probe_read copies, and symbolic scalar helpers",
             "helper-specific monotonic, range, and stability constraints for symbolic scalar helpers",
             "bpf_get_netns_cookie arguments other than the original context",
+            "bpf_get_hash_recalc arguments other than the original skb context",
             "bpf_get_socket_cookie and bpf_get_socket_uid arguments other than the original context",
             "bpf_get_func_ip and bpf_get_attach_cookie arguments other than the original context",
             "bpf_get_current_ancestor_cgroup_id levels other than 0",
@@ -715,6 +723,8 @@ def infer_smt_input_type(section: str) -> str:
     normalized = section.lower()
     if normalized == "xdp" or normalized.startswith(SMT_XDP_SECTION_PREFIXES):
         return "pkt"
+    if infer_section_program_type(section) == "sched_cls":
+        return "skb"
     return "constant"
 
 

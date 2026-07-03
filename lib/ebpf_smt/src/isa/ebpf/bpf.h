@@ -350,7 +350,8 @@ static inline bool bpf_helper_returns_ctx_symbolic_u64(int func_id) {
 }
 
 static inline bool bpf_helper_returns_ctx_symbolic_u32(int func_id) {
-  return func_id == BPF_FUNC_get_socket_uid;
+  return func_id == BPF_FUNC_get_socket_uid ||
+         func_id == BPF_FUNC_get_hash_recalc;
 }
 
 static inline bool bpf_helper_is_probe_read(int func_id) {

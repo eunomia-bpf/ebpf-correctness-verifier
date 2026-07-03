@@ -36,6 +36,7 @@ static __u64 (*bpf_get_current_pid_tgid)(void) = (void *)14;
 static __u64 (*bpf_get_current_uid_gid)(void) = (void *)15;
 static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
 static __u64 (*bpf_get_current_task)(void) = (void *)35;
+static __u32 (*bpf_get_hash_recalc)(void *ctx) = (void *)34;
 static __u32 (*bpf_get_numa_node_id)(void) = (void *)42;
 static __u64 (*bpf_get_socket_cookie)(void *ctx) = (void *)46;
 static __u32 (*bpf_get_socket_uid)(void *ctx) = (void *)47;

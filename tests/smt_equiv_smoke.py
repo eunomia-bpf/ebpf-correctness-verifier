@@ -26,6 +26,7 @@ from ebpf_fixtures import (
     current_uid_gid_mask,
     attach_cookie_mask,
     func_ip_mask,
+    hash_recalc_mask,
     current_ancestor_cgroup_id_mask,
     ktime_boot_mask,
     ktime_coarse_mask,
@@ -188,6 +189,9 @@ def main(argv: list[str]) -> int:
         numa_b = tmp_path / "numa-b.ins"
         cgroup_a = tmp_path / "cgroup-a.ins"
         cgroup_b = tmp_path / "cgroup-b.ins"
+        hash_recalc_a = tmp_path / "hash-recalc-a.ins"
+        hash_recalc_b = tmp_path / "hash-recalc-b.ins"
+        hash_recalc_bad_ctx = tmp_path / "hash-recalc-bad-ctx.ins"
         netns_a = tmp_path / "netns-a.ins"
         netns_b = tmp_path / "netns-b.ins"
         netns_bad_ctx = tmp_path / "netns-bad-ctx.ins"
@@ -293,6 +297,9 @@ def main(argv: list[str]) -> int:
         numa_b.write_bytes(numa_node_id_mask(15))
         cgroup_a.write_bytes(current_cgroup_id_mask(255))
         cgroup_b.write_bytes(current_cgroup_id_mask(255))
+        hash_recalc_a.write_bytes(hash_recalc_mask(255))
+        hash_recalc_b.write_bytes(hash_recalc_mask(255))
+        hash_recalc_bad_ctx.write_bytes(hash_recalc_mask(255, original_ctx=False))
         netns_a.write_bytes(netns_cookie_mask(255))
         netns_b.write_bytes(netns_cookie_mask(255))
         netns_bad_ctx.write_bytes(netns_cookie_mask(255, original_ctx=False))
@@ -426,6 +433,7 @@ def main(argv: list[str]) -> int:
             (comm_a, comm_b),
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
+            (hash_recalc_a, hash_recalc_b),
             (netns_a, netns_b),
             (socket_cookie_a, socket_cookie_b),
             (socket_uid_a, socket_uid_b),
@@ -459,6 +467,13 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported BPF_FUNC_get_netns_cookie ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, hash_recalc_bad_ctx, hash_recalc_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_hash_recalc ctx" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, socket_uid_bad_ctx, socket_uid_bad_ctx, maps, desc

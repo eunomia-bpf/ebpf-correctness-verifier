@@ -41,8 +41,9 @@ runs CTest. CTest covers:
   LRU hash, array, and per-CPU map update/lookup paths, map delete, symbolic
   scalar helpers including modern ktime helpers, `map_lookup_percpu_elem` CPU-0
   lookup, `get_current_task`, `get_current_task_btf`,
-  `get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_func_ip`, and
-  `get_attach_cookie` original-context lookups,
+  `get_netns_cookie`, `get_hash_recalc`, `get_socket_cookie`,
+  `get_socket_uid`, `get_func_ip`, and `get_attach_cookie`
+  original-context lookups,
   `get_current_ancestor_cgroup_id` level-0 lookups, `get_current_comm`,
   bounded `probe_read` copies, concrete counterexamples, and unsupported-helper
   or unsupported-map `UNKNOWN`.
@@ -94,6 +95,7 @@ invocations, and emits:
 - read-only scalar helper equivalence for CPU, NUMA, pid/tgid, uid/gid, and
   cgroup id returns;
 - `get_netns_cookie` original-context symbolic scalar equivalence;
+- `get_hash_recalc` original-skb-context symbolic scalar equivalence;
 - `get_socket_cookie` and `get_socket_uid` original-context symbolic scalar
   equivalence;
 - `get_func_ip` and `get_attach_cookie` original-context symbolic scalar
@@ -126,6 +128,7 @@ The current test suite does not prove support for:
 - helper-specific monotonic, range, and stability constraints for symbolic
   scalar helpers;
 - `bpf_get_netns_cookie` arguments other than the original context;
+- `bpf_get_hash_recalc` arguments other than the original skb context;
 - `bpf_get_socket_cookie` and `bpf_get_socket_uid` arguments other than the
   original context;
 - `bpf_get_func_ip` and `bpf_get_attach_cookie` arguments other than the

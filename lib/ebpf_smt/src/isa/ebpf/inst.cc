@@ -272,6 +272,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_current_comm)
       MAPPER(get_numa_node_id)
       MAPPER(get_current_task)
+      MAPPER(get_hash_recalc)
       MAPPER(get_socket_cookie)
       MAPPER(get_socket_uid)
       MAPPER(get_current_cgroup_id)
@@ -1110,6 +1111,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_current_comm: regs = {1, 2}; return;
         case BPF_FUNC_get_numa_node_id: return;
         case BPF_FUNC_get_current_task: return;
+        case BPF_FUNC_get_hash_recalc: regs = {1}; return;
         case BPF_FUNC_get_socket_cookie: regs = {1}; return;
         case BPF_FUNC_get_socket_uid: regs = {1}; return;
         case BPF_FUNC_get_current_cgroup_id: return;

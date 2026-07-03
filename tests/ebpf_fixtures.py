@@ -36,6 +36,7 @@ BPF_FUNC_GET_SMP_PROCESSOR_ID = 8
 BPF_FUNC_GET_CURRENT_PID_TGID = 14
 BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
+BPF_FUNC_GET_HASH_RECALC = 34
 BPF_FUNC_GET_CURRENT_TASK = 35
 BPF_FUNC_GET_NUMA_NODE_ID = 42
 BPF_FUNC_GET_SOCKET_COOKIE = 46
@@ -333,6 +334,10 @@ def ctx_helper_mask(helper_id: int, mask: int, original_ctx: bool = True) -> byt
 
 def netns_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_GET_NETNS_COOKIE, mask, original_ctx)
+
+
+def hash_recalc_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_HASH_RECALC, mask, original_ctx)
 
 
 def socket_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:

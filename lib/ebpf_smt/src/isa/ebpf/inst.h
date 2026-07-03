@@ -118,6 +118,7 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_get_current_comm,
   BPF_FUNC_get_numa_node_id,
   BPF_FUNC_get_current_task,
+  BPF_FUNC_get_hash_recalc,
   BPF_FUNC_get_socket_cookie,
   BPF_FUNC_get_socket_uid,
   BPF_FUNC_get_current_cgroup_id,

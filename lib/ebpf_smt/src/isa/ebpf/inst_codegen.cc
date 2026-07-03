@@ -71,6 +71,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_get_current_ancestor_cgroup_id:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_current_ancestor_cgroup_id_helper(r1, ps);
+    case BPF_FUNC_get_hash_recalc:
+      ps.reg_safety_chk(0, vector<int> {1});
+      return compute_ctx_symbolic_u32_helper(r1, ps, "BPF_FUNC_get_hash_recalc");
     case BPF_FUNC_get_socket_cookie:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_ctx_symbolic_u64_helper(r1, ps, "BPF_FUNC_get_socket_cookie");
