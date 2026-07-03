@@ -36,11 +36,14 @@ BPF_FUNC_GET_SMP_PROCESSOR_ID = 8
 BPF_FUNC_GET_CURRENT_PID_TGID = 14
 BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
+BPF_FUNC_GET_CGROUP_CLASSID = 17
+BPF_FUNC_GET_ROUTE_REALM = 24
 BPF_FUNC_GET_HASH_RECALC = 34
 BPF_FUNC_GET_CURRENT_TASK = 35
 BPF_FUNC_GET_NUMA_NODE_ID = 42
 BPF_FUNC_GET_SOCKET_COOKIE = 46
 BPF_FUNC_GET_SOCKET_UID = 47
+BPF_FUNC_SKB_CGROUP_ID = 79
 BPF_FUNC_GET_CURRENT_CGROUP_ID = 80
 BPF_FUNC_PROBE_READ_USER = 112
 BPF_FUNC_PROBE_READ_KERNEL = 113
@@ -48,12 +51,13 @@ BPF_FUNC_JIFFIES64 = 118
 BPF_FUNC_GET_NETNS_COOKIE = 122
 BPF_FUNC_GET_CURRENT_ANCESTOR_CGROUP_ID = 123
 BPF_FUNC_KTIME_GET_BOOT_NS = 125
+BPF_FUNC_SKB_CGROUP_CLASSID = 151
 BPF_FUNC_GET_CURRENT_TASK_BTF = 158
 BPF_FUNC_KTIME_GET_COARSE_NS = 160
 BPF_FUNC_GET_FUNC_IP = 173
 BPF_FUNC_GET_ATTACH_COOKIE = 174
-BPF_FUNC_KTIME_GET_TAI_NS = 208
 BPF_FUNC_MAP_LOOKUP_PERCPU_ELEM = 195
+BPF_FUNC_KTIME_GET_TAI_NS = 208
 
 
 def raw_insn(opcode: int, dst: int = 0, src: int = 0, off: int = 0, imm: int = 0) -> bytes:
@@ -320,6 +324,14 @@ def current_cgroup_id_mask(mask: int) -> bytes:
     return scalar_helper_mask(BPF_FUNC_GET_CURRENT_CGROUP_ID, mask)
 
 
+def cgroup_classid_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_CGROUP_CLASSID, mask, original_ctx)
+
+
+def route_realm_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_GET_ROUTE_REALM, mask, original_ctx)
+
+
 def ctx_helper_mask(helper_id: int, mask: int, original_ctx: bool = True) -> bytes:
     prefix = b""
     if not original_ctx:
@@ -338,6 +350,14 @@ def netns_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
 
 def hash_recalc_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_GET_HASH_RECALC, mask, original_ctx)
+
+
+def skb_cgroup_id_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_SKB_CGROUP_ID, mask, original_ctx)
+
+
+def skb_cgroup_classid_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_SKB_CGROUP_CLASSID, mask, original_ctx)
 
 
 def socket_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:

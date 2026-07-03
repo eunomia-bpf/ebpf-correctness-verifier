@@ -35,6 +35,8 @@ static __u32 (*bpf_get_smp_processor_id)(void) = (void *)8;
 static __u64 (*bpf_get_current_pid_tgid)(void) = (void *)14;
 static __u64 (*bpf_get_current_uid_gid)(void) = (void *)15;
 static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
+static __u32 (*bpf_get_cgroup_classid)(void *ctx) = (void *)17;
+static __u32 (*bpf_get_route_realm)(void *ctx) = (void *)24;
 static __u64 (*bpf_get_current_task)(void) = (void *)35;
 static __u32 (*bpf_get_hash_recalc)(void *ctx) = (void *)34;
 static __u32 (*bpf_get_numa_node_id)(void) = (void *)42;
@@ -43,6 +45,8 @@ static __u32 (*bpf_get_socket_uid)(void *ctx) = (void *)47;
 static __u64 (*bpf_get_current_cgroup_id)(void) = (void *)80;
 static __u64 (*bpf_get_current_ancestor_cgroup_id)(int ancestor_level) =
     (void *)123;
+static __u64 (*bpf_skb_cgroup_id)(void *ctx) = (void *)79;
+static __u32 (*bpf_skb_cgroup_classid)(void *ctx) = (void *)151;
 static long (*bpf_probe_read)(void *dst, __u32 size,
                               const void *unsafe_ptr) = (void *)4;
 static long (*bpf_probe_read_user)(void *dst, __u32 size,

@@ -345,13 +345,17 @@ static inline bool bpf_helper_is_current_ancestor_cgroup_id(int func_id) {
 static inline bool bpf_helper_returns_ctx_symbolic_u64(int func_id) {
   return func_id == BPF_FUNC_get_netns_cookie ||
          func_id == BPF_FUNC_get_socket_cookie ||
+         func_id == BPF_FUNC_skb_cgroup_id ||
          func_id == BPF_FUNC_get_func_ip ||
          func_id == BPF_FUNC_get_attach_cookie;
 }
 
 static inline bool bpf_helper_returns_ctx_symbolic_u32(int func_id) {
   return func_id == BPF_FUNC_get_socket_uid ||
-         func_id == BPF_FUNC_get_hash_recalc;
+         func_id == BPF_FUNC_get_hash_recalc ||
+         func_id == BPF_FUNC_get_cgroup_classid ||
+         func_id == BPF_FUNC_get_route_realm ||
+         func_id == BPF_FUNC_skb_cgroup_classid;
 }
 
 static inline bool bpf_helper_is_probe_read(int func_id) {

@@ -1623,6 +1623,14 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["get_current_cgroup_id"]["status"], "modeled"
         )
         self.assertEqual(
+            result["modeled_helpers"]["get_cgroup_classid"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["get_route_realm"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_netns_cookie"]["status"],
             "modeled-subset",
         )
@@ -1636,6 +1644,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertEqual(
             result["modeled_helpers"]["get_socket_uid"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["skb_cgroup_id"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["skb_cgroup_classid"]["status"],
             "modeled-subset",
         )
         self.assertEqual(
@@ -1712,6 +1728,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported TC/skb metadata helper ctx arguments outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_socket_cookie/get_socket_uid ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1771,6 +1791,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "TC/skb metadata helper original-skb-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_socket_cookie/get_socket_uid original-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1821,6 +1845,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_hash_recalc arguments other than the original skb context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "TC/skb metadata helper arguments other than the original skb context",
             result["known_gaps"],
         )
         self.assertIn(

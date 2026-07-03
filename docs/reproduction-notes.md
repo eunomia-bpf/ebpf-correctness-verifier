@@ -47,7 +47,7 @@ legacy and BTF array map lookup/update paths, per-CPU hash/LRU hash/array map
 current-CPU-view lookup/update paths, `map_lookup_percpu_elem` CPU-0 lookup,
 read-only symbolic scalar helpers such as `get_prandom_u32`, `ktime_get_ns`,
 modern ktime helpers, pid/tgid, uid/gid, CPU, NUMA, cgroup id, and current-task
-helpers, `get_netns_cookie`, `get_hash_recalc`, `get_socket_cookie`,
+helpers, `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 `get_socket_uid`, `get_func_ip`, and `get_attach_cookie` original-context lookups,
 `get_current_ancestor_cgroup_id` level-0 lookups,
 `get_current_comm` 16-byte buffer writes, bounded `probe_read`,

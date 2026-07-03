@@ -58,10 +58,14 @@ extraction rather than silently modeled as ordinary maps.
 | `probe_read`, `probe_read_user`, `probe_read_kernel` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_numa_node_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
 | `get_current_cgroup_id` | Modeled as symbolic scalar | raw smoke, real-app corpus |
+| `get_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `get_route_realm` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_netns_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
 | `get_hash_recalc` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_socket_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
 | `get_socket_uid` | Modeled subset | raw smoke, XDP real-app corpus |
+| `skb_cgroup_id` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `skb_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_current_ancestor_cgroup_id` | Modeled subset | raw smoke, tracepoint real-app corpus |
@@ -76,9 +80,10 @@ multiple calls, or range constraints, so those remain known precision gaps.
 model for the returned task pointer value; task lifetime, BTF task type, and
 dereference constraints remain outside the modeled slice.
 `get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_hash_recalc`,
-`get_func_ip`, and `get_attach_cookie` are modeled only when the helper
-receives the original program context argument; modified or otherwise untracked
-context arguments remain unsupported and return `UNKNOWN`.
+`get_cgroup_classid`, `get_route_realm`, `skb_cgroup_id`,
+`skb_cgroup_classid`, `get_func_ip`, and `get_attach_cookie` are modeled only
+when the helper receives the original program context argument; modified or
+otherwise untracked context arguments remain unsupported and return `UNKNOWN`.
 `get_current_ancestor_cgroup_id` is modeled only for statically visible
 `ancestor_level` 0; other levels remain unsupported and return `UNKNOWN`.
 `get_current_comm` is modeled for the common `TASK_COMM_LEN` case only: the

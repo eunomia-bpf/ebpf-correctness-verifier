@@ -156,6 +156,13 @@ CASES = [
         section="classifier",
     ),
     CorpusCase(
+        name="tc_skb_metadata_helpers_equivalent",
+        old_source="tc_skb_metadata_helpers_old.c",
+        new_source="tc_skb_metadata_helpers_new.c",
+        expected="PASS",
+        section="classifier",
+    ),
+    CorpusCase(
         name="tp_get_current_comm_equivalent",
         old_source="tp_get_current_comm_old.c",
         new_source="tp_get_current_comm_new.c",

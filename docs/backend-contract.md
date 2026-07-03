@@ -137,10 +137,14 @@ The current modeled helper set is:
   statically visible 4-byte copies between modeled memory regions;
 - `bpf_get_numa_node_id`;
 - `bpf_get_current_cgroup_id`;
+- `bpf_get_cgroup_classid` for original skb context arguments;
+- `bpf_get_route_realm` for original skb context arguments;
 - `bpf_get_netns_cookie` for original context arguments;
 - `bpf_get_hash_recalc` for original skb context arguments;
 - `bpf_get_socket_cookie` for original context arguments;
 - `bpf_get_socket_uid` for original context arguments;
+- `bpf_skb_cgroup_id` for original skb context arguments;
+- `bpf_skb_cgroup_classid` for original skb context arguments;
 - `bpf_get_func_ip` for original tracing context arguments;
 - `bpf_get_attach_cookie` for original tracing context arguments;
 - `bpf_get_current_ancestor_cgroup_id` for statically visible ancestor level 0;
@@ -173,9 +177,11 @@ support.
 `bpf_get_attach_cookie` are modeled as symbolic 64-bit scalars only when `R1`
 is the original program context argument. `bpf_get_socket_uid` uses the same
 context restriction with a zero-extended symbolic 32-bit return.
-`bpf_get_hash_recalc` follows the same restriction for the original skb context
-with a zero-extended symbolic 32-bit return. Modified context arguments remain
-unsupported and must return `UNKNOWN`.
+`bpf_get_hash_recalc`, `bpf_get_cgroup_classid`, `bpf_get_route_realm`, and
+`bpf_skb_cgroup_classid` follow the same restriction for the original skb
+context with zero-extended symbolic 32-bit returns. `bpf_skb_cgroup_id` uses
+the original skb context restriction with a symbolic 64-bit return. Modified
+context arguments remain unsupported and must return `UNKNOWN`.
 
 `bpf_get_current_ancestor_cgroup_id` is modeled as a symbolic 64-bit scalar
 only when `R1` is a statically visible constant 0. Other ancestor levels remain

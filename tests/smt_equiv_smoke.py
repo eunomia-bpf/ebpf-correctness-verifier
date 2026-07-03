@@ -18,6 +18,7 @@ from ebpf_fixtures import (
     BPF_FUNC_PROBE_READ,
     BPF_FUNC_PROBE_READ_KERNEL,
     BPF_FUNC_PROBE_READ_USER,
+    cgroup_classid_mask,
     current_cgroup_id_mask,
     current_comm_first_byte_mask,
     current_pid_tgid_mask,
@@ -27,6 +28,9 @@ from ebpf_fixtures import (
     attach_cookie_mask,
     func_ip_mask,
     hash_recalc_mask,
+    route_realm_mask,
+    skb_cgroup_classid_mask,
+    skb_cgroup_id_mask,
     current_ancestor_cgroup_id_mask,
     ktime_boot_mask,
     ktime_coarse_mask,
@@ -189,9 +193,21 @@ def main(argv: list[str]) -> int:
         numa_b = tmp_path / "numa-b.ins"
         cgroup_a = tmp_path / "cgroup-a.ins"
         cgroup_b = tmp_path / "cgroup-b.ins"
+        cgroup_classid_a = tmp_path / "cgroup-classid-a.ins"
+        cgroup_classid_b = tmp_path / "cgroup-classid-b.ins"
+        cgroup_classid_bad_ctx = tmp_path / "cgroup-classid-bad-ctx.ins"
+        route_realm_a = tmp_path / "route-realm-a.ins"
+        route_realm_b = tmp_path / "route-realm-b.ins"
+        route_realm_bad_ctx = tmp_path / "route-realm-bad-ctx.ins"
         hash_recalc_a = tmp_path / "hash-recalc-a.ins"
         hash_recalc_b = tmp_path / "hash-recalc-b.ins"
         hash_recalc_bad_ctx = tmp_path / "hash-recalc-bad-ctx.ins"
+        skb_cgroup_id_a = tmp_path / "skb-cgroup-id-a.ins"
+        skb_cgroup_id_b = tmp_path / "skb-cgroup-id-b.ins"
+        skb_cgroup_id_bad_ctx = tmp_path / "skb-cgroup-id-bad-ctx.ins"
+        skb_cgroup_classid_a = tmp_path / "skb-cgroup-classid-a.ins"
+        skb_cgroup_classid_b = tmp_path / "skb-cgroup-classid-b.ins"
+        skb_cgroup_classid_bad_ctx = tmp_path / "skb-cgroup-classid-bad-ctx.ins"
         netns_a = tmp_path / "netns-a.ins"
         netns_b = tmp_path / "netns-b.ins"
         netns_bad_ctx = tmp_path / "netns-bad-ctx.ins"
@@ -297,9 +313,23 @@ def main(argv: list[str]) -> int:
         numa_b.write_bytes(numa_node_id_mask(15))
         cgroup_a.write_bytes(current_cgroup_id_mask(255))
         cgroup_b.write_bytes(current_cgroup_id_mask(255))
+        cgroup_classid_a.write_bytes(cgroup_classid_mask(255))
+        cgroup_classid_b.write_bytes(cgroup_classid_mask(255))
+        cgroup_classid_bad_ctx.write_bytes(cgroup_classid_mask(255, original_ctx=False))
+        route_realm_a.write_bytes(route_realm_mask(255))
+        route_realm_b.write_bytes(route_realm_mask(255))
+        route_realm_bad_ctx.write_bytes(route_realm_mask(255, original_ctx=False))
         hash_recalc_a.write_bytes(hash_recalc_mask(255))
         hash_recalc_b.write_bytes(hash_recalc_mask(255))
         hash_recalc_bad_ctx.write_bytes(hash_recalc_mask(255, original_ctx=False))
+        skb_cgroup_id_a.write_bytes(skb_cgroup_id_mask(255))
+        skb_cgroup_id_b.write_bytes(skb_cgroup_id_mask(255))
+        skb_cgroup_id_bad_ctx.write_bytes(skb_cgroup_id_mask(255, original_ctx=False))
+        skb_cgroup_classid_a.write_bytes(skb_cgroup_classid_mask(255))
+        skb_cgroup_classid_b.write_bytes(skb_cgroup_classid_mask(255))
+        skb_cgroup_classid_bad_ctx.write_bytes(
+            skb_cgroup_classid_mask(255, original_ctx=False)
+        )
         netns_a.write_bytes(netns_cookie_mask(255))
         netns_b.write_bytes(netns_cookie_mask(255))
         netns_bad_ctx.write_bytes(netns_cookie_mask(255, original_ctx=False))
@@ -433,7 +463,11 @@ def main(argv: list[str]) -> int:
             (comm_a, comm_b),
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
+            (cgroup_classid_a, cgroup_classid_b),
+            (route_realm_a, route_realm_b),
             (hash_recalc_a, hash_recalc_b),
+            (skb_cgroup_id_a, skb_cgroup_id_b),
+            (skb_cgroup_classid_a, skb_cgroup_classid_b),
             (netns_a, netns_b),
             (socket_cookie_a, socket_cookie_b),
             (socket_uid_a, socket_uid_b),
@@ -467,6 +501,17 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported BPF_FUNC_get_netns_cookie ctx" in payload["reason"], payload
+
+        for bad_ctx_path, helper_name in [
+            (cgroup_classid_bad_ctx, "BPF_FUNC_get_cgroup_classid"),
+            (route_realm_bad_ctx, "BPF_FUNC_get_route_realm"),
+            (skb_cgroup_id_bad_ctx, "BPF_FUNC_skb_cgroup_id"),
+            (skb_cgroup_classid_bad_ctx, "BPF_FUNC_skb_cgroup_classid"),
+        ]:
+            code, payload, stderr = run_case(tool, bad_ctx_path, bad_ctx_path, maps, desc)
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert f"unsupported {helper_name} ctx" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, hash_recalc_bad_ctx, hash_recalc_bad_ctx, maps, desc

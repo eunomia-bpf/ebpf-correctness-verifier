@@ -270,6 +270,8 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_current_pid_tgid)
       MAPPER(get_current_uid_gid)
       MAPPER(get_current_comm)
+      MAPPER(get_cgroup_classid)
+      MAPPER(get_route_realm)
       MAPPER(get_numa_node_id)
       MAPPER(get_current_task)
       MAPPER(get_hash_recalc)
@@ -282,6 +284,8 @@ string inst::func_to_str(int func_id) {
       MAPPER(jiffies64)
       MAPPER(get_netns_cookie)
       MAPPER(ktime_get_boot_ns)
+      MAPPER(skb_cgroup_id)
+      MAPPER(skb_cgroup_classid)
       MAPPER(get_current_task_btf)
       MAPPER(ktime_get_coarse_ns)
       MAPPER(get_func_ip)
@@ -1109,6 +1113,8 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_current_pid_tgid: return;
         case BPF_FUNC_get_current_uid_gid: return;
         case BPF_FUNC_get_current_comm: regs = {1, 2}; return;
+        case BPF_FUNC_get_cgroup_classid: regs = {1}; return;
+        case BPF_FUNC_get_route_realm: regs = {1}; return;
         case BPF_FUNC_get_numa_node_id: return;
         case BPF_FUNC_get_current_task: return;
         case BPF_FUNC_get_hash_recalc: regs = {1}; return;
@@ -1121,6 +1127,8 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_jiffies64: return;
         case BPF_FUNC_get_netns_cookie: regs = {1}; return;
         case BPF_FUNC_ktime_get_boot_ns: return;
+        case BPF_FUNC_skb_cgroup_id: regs = {1}; return;
+        case BPF_FUNC_skb_cgroup_classid: regs = {1}; return;
         case BPF_FUNC_get_current_task_btf: return;
         case BPF_FUNC_ktime_get_coarse_ns: return;
         case BPF_FUNC_get_func_ip: regs = {1}; return;
