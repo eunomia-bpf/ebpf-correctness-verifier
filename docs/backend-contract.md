@@ -179,6 +179,7 @@ The current modeled helper set is:
 - `bpf_skb_cgroup_classid` for original skb context arguments;
 - `bpf_get_func_ip` for original tracing context arguments;
 - `bpf_get_attach_cookie` for original tracing context arguments;
+- `bpf_get_func_arg_cnt` for original tracing context arguments;
 - `bpf_get_current_ancestor_cgroup_id` for statically visible ancestor level 0;
 - `bpf_jiffies64`.
 
@@ -207,8 +208,9 @@ programs that dereference the returned pointer require separate modeled memory
 support.
 
 `bpf_get_netns_cookie`, `bpf_get_socket_cookie`, `bpf_get_func_ip`,
-`bpf_get_attach_cookie`, and `bpf_xdp_get_buff_len` are modeled as symbolic
-64-bit scalars only when `R1` is the original program context argument.
+`bpf_get_attach_cookie`, `bpf_get_func_arg_cnt`, and `bpf_xdp_get_buff_len`
+are modeled as symbolic 64-bit scalars only when `R1` is the original program
+context argument.
 `bpf_xdp_get_buff_len` does not yet constrain the return against packet
 `data`/`data_end` bounds. `bpf_get_socket_uid` uses the same context
 restriction with a zero-extended symbolic 32-bit return.

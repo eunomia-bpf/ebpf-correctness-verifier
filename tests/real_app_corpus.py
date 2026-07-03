@@ -326,6 +326,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="tp_get_func_arg_cnt_equivalent",
+        old_source="tp_get_func_arg_cnt_old.c",
+        new_source="tp_get_func_arg_cnt_new.c",
+        expected="PASS",
+        section="tracepoint/syscalls/sys_enter_execve",
+    ),
+    CorpusCase(
         name="xdp_trace_printk_unsupported_is_unknown",
         old_source="xdp_trace_printk_unsupported.c",
         new_source="xdp_trace_printk_unsupported.c",

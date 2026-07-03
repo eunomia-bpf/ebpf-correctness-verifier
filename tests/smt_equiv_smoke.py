@@ -37,6 +37,7 @@ from ebpf_fixtures import (
     current_uid_gid_mask,
     attach_cookie_mask,
     func_ip_mask,
+    get_func_arg_cnt_mask,
     get_branch_snapshot_first_byte_mask,
     read_branch_records_first_byte_mask,
     get_stack_first_byte_mask,
@@ -307,6 +308,9 @@ def main(argv: list[str]) -> int:
         xdp_buff_len_bad_ctx = tmp_path / "xdp-buff-len-bad-ctx.ins"
         func_ip_a = tmp_path / "func-ip-a.ins"
         func_ip_b = tmp_path / "func-ip-b.ins"
+        func_arg_cnt_a = tmp_path / "func-arg-cnt-a.ins"
+        func_arg_cnt_b = tmp_path / "func-arg-cnt-b.ins"
+        func_arg_cnt_bad_ctx = tmp_path / "func-arg-cnt-bad-ctx.ins"
         attach_cookie_a = tmp_path / "attach-cookie-a.ins"
         attach_cookie_b = tmp_path / "attach-cookie-b.ins"
         attach_cookie_bad_ctx = tmp_path / "attach-cookie-bad-ctx.ins"
@@ -637,6 +641,11 @@ def main(argv: list[str]) -> int:
         )
         func_ip_a.write_bytes(func_ip_mask(255))
         func_ip_b.write_bytes(func_ip_mask(255))
+        func_arg_cnt_a.write_bytes(get_func_arg_cnt_mask(255))
+        func_arg_cnt_b.write_bytes(get_func_arg_cnt_mask(255))
+        func_arg_cnt_bad_ctx.write_bytes(
+            get_func_arg_cnt_mask(255, original_ctx=False)
+        )
         attach_cookie_a.write_bytes(attach_cookie_mask(255))
         attach_cookie_b.write_bytes(attach_cookie_mask(255))
         attach_cookie_bad_ctx.write_bytes(attach_cookie_mask(255, original_ctx=False))
@@ -882,6 +891,7 @@ def main(argv: list[str]) -> int:
             (socket_uid_a, socket_uid_b),
             (xdp_buff_len_a, xdp_buff_len_b),
             (func_ip_a, func_ip_b),
+            (func_arg_cnt_a, func_arg_cnt_b),
             (attach_cookie_a, attach_cookie_b),
             (ancestor_cgroup_a, ancestor_cgroup_b),
             (ktime_boot_a, ktime_boot_b),
@@ -951,6 +961,13 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported BPF_FUNC_get_attach_cookie ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, func_arg_cnt_bad_ctx, func_arg_cnt_bad_ctx, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_get_func_arg_cnt ctx" in payload["reason"], payload
 
         code, payload, stderr = run_case(
             tool, ancestor_cgroup_level1, ancestor_cgroup_level1, maps, desc

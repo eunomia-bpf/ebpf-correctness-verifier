@@ -42,8 +42,8 @@ runs CTest. CTest covers:
   scalar helpers including modern ktime helpers, `map_lookup_percpu_elem` CPU-0
   lookup, `get_current_task`, `get_current_task_btf`,
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
-  `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, and
-  `get_attach_cookie` original-context lookups,
+  `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`,
+  and `get_func_arg_cnt` original-context lookups,
   `skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
   `skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet
   copies, `xdp_store_bytes` bounded packet writes,
@@ -114,8 +114,8 @@ invocations, and emits:
 - `get_socket_cookie` and `get_socket_uid` original-context symbolic scalar
   equivalence;
 - `xdp_get_buff_len` original-XDP-context symbolic scalar equivalence;
-- `get_func_ip` and `get_attach_cookie` original-context symbolic scalar
-  equivalence;
+- `get_func_ip`, `get_attach_cookie`, and `get_func_arg_cnt`
+  original-context symbolic scalar equivalence;
 - `get_current_task` symbolic pointer equivalence;
 - `get_current_task_btf` symbolic pointer equivalence;
 - `get_current_ancestor_cgroup_id` level-0 symbolic scalar equivalence;
@@ -190,8 +190,8 @@ The current test suite does not prove support for:
 - `bpf_xdp_get_buff_len` arguments other than the original XDP context;
 - `xdp_get_buff_len` packet-length range and `data`/`data_end` relation
   constraints;
-- `bpf_get_func_ip` and `bpf_get_attach_cookie` arguments other than the
-  original context;
+- `bpf_get_func_ip`, `bpf_get_attach_cookie`, and `bpf_get_func_arg_cnt`
+  arguments other than the original context;
 - `bpf_get_current_ancestor_cgroup_id` levels other than 0;
 - task pointer lifetime, type, BTF task type, and dereference constraints for
   `get_current_task` and `get_current_task_btf`;

@@ -86,6 +86,7 @@ extraction rather than silently modeled as ordinary maps.
 | `skb_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_func_arg_cnt` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_current_ancestor_cgroup_id` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `jiffies64` | Modeled as symbolic scalar | raw smoke |
 | all other helpers | Unknown | must be added with semantics and tests before returning `PASS` |
@@ -99,9 +100,10 @@ model for the returned task pointer value; task lifetime, BTF task type, and
 dereference constraints remain outside the modeled slice.
 `get_netns_cookie`, `get_socket_cookie`, `get_socket_uid`, `get_hash_recalc`,
 `get_cgroup_classid`, `get_route_realm`, `xdp_get_buff_len`, `skb_cgroup_id`,
-`skb_cgroup_classid`, `get_func_ip`, and `get_attach_cookie` are modeled only
-when the helper receives the original program context argument; modified or
-otherwise untracked context arguments remain unsupported and return `UNKNOWN`.
+`skb_cgroup_classid`, `get_func_ip`, `get_attach_cookie`, and
+`get_func_arg_cnt` are modeled only when the helper receives the original
+program context argument; modified or otherwise untracked context arguments
+remain unsupported and return `UNKNOWN`.
 `xdp_get_buff_len` currently returns an unconstrained symbolic 64-bit scalar
 and does not encode packet-length or `data`/`data_end` relations.
 `skb_ancestor_cgroup_id` additionally requires a statically visible

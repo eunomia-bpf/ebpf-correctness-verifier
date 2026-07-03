@@ -48,8 +48,8 @@ current-CPU-view lookup/update paths, `map_lookup_percpu_elem` CPU-0 lookup,
 read-only symbolic scalar helpers such as `get_prandom_u32`, `ktime_get_ns`,
 modern ktime helpers, pid/tgid, uid/gid, CPU, NUMA, cgroup id, and current-task
 helpers, `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
-`get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, and
-`get_attach_cookie` original-context lookups,
+`get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`, and
+`get_func_arg_cnt` original-context lookups,
 `skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
 `skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet copies,
 `xdp_store_bytes` bounded packet writes,

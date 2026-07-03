@@ -91,6 +91,7 @@ static __u64 (*bpf_get_func_ip)(void *ctx) = (void *)173;
 static __u64 (*bpf_get_attach_cookie)(void *ctx) = (void *)174;
 static long (*bpf_get_branch_snapshot)(void *entries, __u32 size,
                                        __u64 flags) = (void *)176;
+static long (*bpf_get_func_arg_cnt)(void *ctx) = (void *)185;
 static __u64 (*bpf_xdp_get_buff_len)(void *ctx) = (void *)188;
 static long (*bpf_xdp_load_bytes)(void *ctx, __u32 offset, void *buf,
                                   __u32 len) = (void *)189;
