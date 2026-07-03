@@ -14,6 +14,7 @@ struct bpf_map_def {
 
 #define BPF_MAP_TYPE_HASH 1
 #define BPF_MAP_TYPE_ARRAY 2
+#define BPF_MAP_TYPE_PERF_EVENT_ARRAY 4
 #define BPF_MAP_TYPE_PERCPU_HASH 5
 #define BPF_MAP_TYPE_PERCPU_ARRAY 6
 #define BPF_MAP_TYPE_STACK_TRACE 7
@@ -24,6 +25,7 @@ struct bpf_map_def {
 #define BPF_ANY 0
 #define BPF_NOEXIST 1
 #define BPF_EXIST 2
+#define BPF_F_CURRENT_CPU 0xffffffffULL
 #define BPF_RB_AVAIL_DATA 0
 #define BPF_RB_RING_SIZE 1
 #define BPF_RB_CONS_POS 2
@@ -47,6 +49,7 @@ static __u64 (*bpf_get_current_pid_tgid)(void) = (void *)14;
 static __u64 (*bpf_get_current_uid_gid)(void) = (void *)15;
 static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
 static __u32 (*bpf_get_cgroup_classid)(void *ctx) = (void *)17;
+static __u64 (*bpf_perf_event_read)(void *map, __u64 flags) = (void *)22;
 static __u32 (*bpf_get_route_realm)(void *ctx) = (void *)24;
 static long (*bpf_skb_store_bytes)(void *ctx, __u32 offset, const void *from,
                                    __u32 len, __u64 flags) = (void *)9;

@@ -10,10 +10,12 @@ from pathlib import Path
 from ebpf_fixtures import (
     BPF_ANY,
     BPF_EXIST,
+    BPF_F_CURRENT_CPU,
     BPF_MAP_TYPE_ARRAY,
     BPF_MAP_TYPE_HASH,
     BPF_MAP_TYPE_LRU_HASH,
     BPF_MAP_TYPE_LRU_PERCPU_HASH,
+    BPF_MAP_TYPE_PERF_EVENT_ARRAY,
     BPF_MAP_TYPE_PERCPU_ARRAY,
     BPF_MAP_TYPE_PERCPU_HASH,
     BPF_MAP_TYPE_QUEUE,
@@ -46,6 +48,7 @@ from ebpf_fixtures import (
     get_stack_first_byte_mask,
     get_stackid_mask,
     ringbuf_query_mask,
+    perf_event_read_mask,
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
@@ -243,6 +246,14 @@ def main(argv: list[str]) -> int:
         ringbuf_query_bad_map = tmp_path / "ringbuf-query-bad-map.ins"
         ringbuf_query_bad_flags = tmp_path / "ringbuf-query-bad-flags.ins"
         ringbuf_lookup_unsupported = tmp_path / "ringbuf-lookup-unsupported.ins"
+        perf_event_map_meta = tmp_path / "perf-event-map.maps"
+        perf_event_read_a = tmp_path / "perf-event-read-a.ins"
+        perf_event_read_b = tmp_path / "perf-event-read-b.ins"
+        perf_event_read_current_cpu_a = tmp_path / "perf-event-read-current-cpu-a.ins"
+        perf_event_read_current_cpu_b = tmp_path / "perf-event-read-current-cpu-b.ins"
+        perf_event_read_bad_map = tmp_path / "perf-event-read-bad-map.ins"
+        perf_event_read_bad_flags = tmp_path / "perf-event-read-bad-flags.ins"
+        perf_event_lookup_unsupported = tmp_path / "perf-event-lookup-unsupported.ins"
         csum_diff_a = tmp_path / "csum-diff-a.ins"
         csum_diff_b = tmp_path / "csum-diff-b.ins"
         csum_diff_words_a = tmp_path / "csum-diff-words-a.ins"
@@ -438,6 +449,10 @@ def main(argv: list[str]) -> int:
             f"map0 {{ type = {BPF_MAP_TYPE_RINGBUF}, key_size = 0, "
             "value_size = 0, max_entries = 4096, fd = 0 }\n"
         )
+        perf_event_map_meta.write_text(
+            f"map0 {{ type = {BPF_MAP_TYPE_PERF_EVENT_ARRAY}, key_size = 4, "
+            "value_size = 4, max_entries = 4, fd = 0 }\n"
+        )
         unsupported_map_meta.write_text(
             f"map0 {{ type = {BPF_MAP_TYPE_QUEUE}, key_size = 1, value_size = 1, "
             "max_entries = 32, fd = 0 }\n"
@@ -587,6 +602,17 @@ def main(argv: list[str]) -> int:
         ringbuf_query_bad_map.write_bytes(ringbuf_query_mask(7))
         ringbuf_query_bad_flags.write_bytes(ringbuf_query_mask(7, flags=4))
         ringbuf_lookup_unsupported.write_bytes(map_lookup_only())
+        perf_event_read_a.write_bytes(perf_event_read_mask(7))
+        perf_event_read_b.write_bytes(perf_event_read_mask(15 - 8))
+        perf_event_read_current_cpu_a.write_bytes(
+            perf_event_read_mask(7, flags=BPF_F_CURRENT_CPU)
+        )
+        perf_event_read_current_cpu_b.write_bytes(
+            perf_event_read_mask(15 - 8, flags=BPF_F_CURRENT_CPU)
+        )
+        perf_event_read_bad_map.write_bytes(perf_event_read_mask(7))
+        perf_event_read_bad_flags.write_bytes(perf_event_read_mask(7, flags=4))
+        perf_event_lookup_unsupported.write_bytes(map_lookup_only())
         csum_diff_a.write_bytes(csum_diff_seed_mask(255))
         csum_diff_b.write_bytes(csum_diff_seed_mask(255))
         csum_diff_words_a.write_bytes(
@@ -882,6 +908,46 @@ def main(argv: list[str]) -> int:
         ]:
             code, payload, stderr = run_case(
                 tool, bad_ringbuf, bad_ringbuf, map_path, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
+
+        for old_path, new_path in [
+            (perf_event_read_a, perf_event_read_b),
+            (perf_event_read_current_cpu_a, perf_event_read_current_cpu_b),
+        ]:
+            code, payload, stderr = run_case(
+                tool, old_path, new_path, perf_event_map_meta, desc
+            )
+            assert code == 0, (code, payload, stderr)
+            assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, ret0, perf_event_read_a, perf_event_map_meta, desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_perf_event, map_path, expected_reason in [
+            (
+                perf_event_read_bad_map,
+                map_meta,
+                "unsupported BPF_FUNC_perf_event_read map",
+            ),
+            (
+                perf_event_read_bad_flags,
+                perf_event_map_meta,
+                "unsupported bpf_perf_event_read flags",
+            ),
+            (
+                perf_event_lookup_unsupported,
+                perf_event_map_meta,
+                "unsupported BPF_FUNC_map_lookup_elem map",
+            ),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_perf_event, bad_perf_event, map_path, desc
             )
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload

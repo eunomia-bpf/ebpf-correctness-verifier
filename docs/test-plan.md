@@ -52,7 +52,8 @@ runs CTest. CTest covers:
   lookups, `get_current_comm`,
   bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
   and `get_stack` symbolic writes, `get_stackid` symbolic ids over stack-trace
-  maps, `ringbuf_query` symbolic snapshots over ringbuf maps, concrete
+  maps, `ringbuf_query` symbolic snapshots over ringbuf maps,
+  `perf_event_read` symbolic counters over perf-event arrays, concrete
   counterexamples, and unsupported-helper or unsupported-map `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
@@ -134,6 +135,7 @@ invocations, and emits:
   copy equivalence;
 - `get_stackid` original-context stack-trace-map symbolic id equivalence;
 - `ringbuf_query` ringbuf-map symbolic-snapshot equivalence;
+- `perf_event_read` perf-event-array symbolic-counter equivalence;
 - `csum_diff` zero-length seed identity and 4-byte modeled-memory diff
   equivalence;
 - unsupported helper and map-type conservatism.
@@ -145,7 +147,7 @@ The current test suite does not prove support for:
 - BTF map forms beyond libbpf `__uint`/`__type` metadata;
 - map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps,
   stack-trace maps used by `get_stackid`, and ringbuf maps used by
-  `ringbuf_query`;
+  `ringbuf_query`, and perf-event arrays used by `perf_event_read`;
 - hash `max_entries` capacity, LRU eviction policy, per-CPU cross-CPU copies,
   `map_lookup_percpu_elem` CPU values other than 0, and dynamic or unsupported
   `map_update_elem` flags;
@@ -159,14 +161,16 @@ The current test suite does not prove support for:
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
   `probe_read_str`/`get_stack`/`get_branch_snapshot`/`read_branch_records`
   symbolic writes plus `get_func_ret` return-value writes,
-  `get_stackid` symbolic ids, `ringbuf_query` symbolic snapshots, and
-  `csum_diff` zero-length plus 4-byte modeled-memory diff;
+  `get_stackid` symbolic ids, `ringbuf_query` symbolic snapshots,
+  `perf_event_read` symbolic counters, and `csum_diff` zero-length plus
+  4-byte modeled-memory diff;
 - helper coverage beyond map lookup/update/delete, bounded
   `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
   `get_branch_snapshot`/`read_branch_records` symbolic writes,
   `get_func_ret` return-value writes,
   `get_stackid` stack-trace-map ids, `ringbuf_query` ringbuf snapshots,
-  `csum_diff` zero-length plus 4-byte modeled-memory diff,
+  `perf_event_read` perf-event-array counters, `csum_diff` zero-length plus
+  4-byte modeled-memory diff,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
   helpers;
@@ -230,11 +234,15 @@ The current test suite does not prove support for:
   `BPF_RB_AVAIL_DATA`/`BPF_RB_RING_SIZE`/`BPF_RB_CONS_POS`/`BPF_RB_PROD_POS`,
   exact snapshot values, producer/consumer ordering, and ringbuf
   output/reserve/submit/discard side effects;
+- `bpf_perf_event_read` map types other than
+  `BPF_MAP_TYPE_PERF_EVENT_ARRAY`, flags outside in-bounds indices or
+  `BPF_F_CURRENT_CPU`, exact counter values, and ABI error/counter coupling;
 - `bpf_csum_diff` sizes other than static 0 or 4 bytes, dynamic
   `from_size`/`to_size`, wider checksum arithmetic, folding/carry details, and
   source pointers outside modeled memory;
 - exact array update errno values;
 - mutable global equivalence;
-- ringbuf output/reserve/submit/discard and perf-event output sinks;
+- ringbuf output/reserve/submit/discard and
+  `perf_event_output`/`perf_event_read_value` side effects;
 - atomicity-preservation structural checks;
 - counterexample minimization.

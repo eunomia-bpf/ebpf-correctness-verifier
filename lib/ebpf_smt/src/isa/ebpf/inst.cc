@@ -278,6 +278,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(skb_load_bytes_relative)
       MAPPER(get_stackid)
       MAPPER(ringbuf_query)
+      MAPPER(perf_event_read)
       MAPPER(csum_diff)
       MAPPER(get_numa_node_id)
       MAPPER(get_current_task)
@@ -1141,6 +1142,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_skb_load_bytes_relative: regs = {1, 2, 3, 4, 5}; return;
         case BPF_FUNC_get_stackid: regs = {1, 2, 3}; return;
         case BPF_FUNC_ringbuf_query: regs = {1, 2}; return;
+        case BPF_FUNC_perf_event_read: regs = {1, 2}; return;
         case BPF_FUNC_csum_diff: regs = {1, 2, 3, 4, 5}; return;
         case BPF_FUNC_get_numa_node_id: return;
         case BPF_FUNC_get_current_task: return;

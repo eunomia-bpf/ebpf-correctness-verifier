@@ -19,6 +19,7 @@ BPF_STX_MEM_W = 0x63
 
 BPF_MAP_TYPE_HASH = 1
 BPF_MAP_TYPE_ARRAY = 2
+BPF_MAP_TYPE_PERF_EVENT_ARRAY = 4
 BPF_MAP_TYPE_PERCPU_HASH = 5
 BPF_MAP_TYPE_PERCPU_ARRAY = 6
 BPF_MAP_TYPE_STACK_TRACE = 7
@@ -30,6 +31,7 @@ BPF_MAP_TYPE_RINGBUF = 27
 BPF_ANY = 0
 BPF_NOEXIST = 1
 BPF_EXIST = 2
+BPF_F_CURRENT_CPU = -1
 BPF_RB_AVAIL_DATA = 0
 BPF_RB_RING_SIZE = 1
 BPF_RB_CONS_POS = 2
@@ -48,6 +50,7 @@ BPF_FUNC_GET_CURRENT_PID_TGID = 14
 BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
 BPF_FUNC_GET_CGROUP_CLASSID = 17
+BPF_FUNC_PERF_EVENT_READ = 22
 BPF_FUNC_SKB_LOAD_BYTES = 26
 BPF_FUNC_GET_STACKID = 27
 BPF_FUNC_CSUM_DIFF = 28
@@ -516,6 +519,22 @@ def ringbuf_query_mask(
             load_map_id(dst=1, map_id=map_id),
             raw_insn(BPF_ALU64_MOV_K, dst=2, imm=flags),
             raw_insn(BPF_CALL, imm=BPF_FUNC_RINGBUF_QUERY),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def perf_event_read_mask(
+    mask: int,
+    flags: int = 0,
+    map_id: int = 0,
+) -> bytes:
+    return b"".join(
+        [
+            load_map_id(dst=1, map_id=map_id),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_PERF_EVENT_READ),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),
         ]

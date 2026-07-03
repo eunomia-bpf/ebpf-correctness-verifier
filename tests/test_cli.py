@@ -395,6 +395,39 @@ class CliTests(unittest.TestCase):
             [cli_mod.SMTMapSpec(map_type=9, key_size=4, value_size=8, max_entries=16)],
         )
 
+    def test_map_parsers_accept_perf_event_array_map_type(self) -> None:
+        for source in ("legacy", "btf"):
+            with self.subTest(source=source):
+                if source == "legacy":
+                    maps = cli_mod.parse_legacy_map_section(
+                        legacy_map_def(
+                            map_type=4,
+                            key_size=4,
+                            value_size=4,
+                            max_entries=4,
+                        )
+                    )
+                else:
+                    maps = cli_mod.parse_btf_map_specs(
+                        synthetic_btf_map_section(
+                            map_type=4,
+                            key_size=4,
+                            value_size=4,
+                            max_entries=4,
+                        )
+                    )
+                self.assertEqual(
+                    maps,
+                    [
+                        cli_mod.SMTMapSpec(
+                            map_type=4,
+                            key_size=4,
+                            value_size=4,
+                            max_entries=4,
+                        )
+                    ],
+                )
+
     def test_map_parsers_accept_percpu_map_types(self) -> None:
         for map_type in (5, 6, 10):
             with self.subTest(map_type=map_type, source="legacy"):
@@ -1688,6 +1721,10 @@ class CliTests(unittest.TestCase):
             result["modeled_helpers"]["ringbuf_query"]["status"], "modeled-subset"
         )
         self.assertEqual(
+            result["modeled_helpers"]["perf_event_read"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["csum_diff"]["status"], "modeled-subset"
         )
         self.assertEqual(
@@ -1786,6 +1823,7 @@ class CliTests(unittest.TestCase):
             [
                 "BPF_MAP_TYPE_HASH",
                 "BPF_MAP_TYPE_ARRAY",
+                "BPF_MAP_TYPE_PERF_EVENT_ARRAY",
                 "BPF_MAP_TYPE_PERCPU_HASH",
                 "BPF_MAP_TYPE_PERCPU_ARRAY",
                 "BPF_MAP_TYPE_STACK_TRACE",
@@ -1798,6 +1836,12 @@ class CliTests(unittest.TestCase):
             "fixed-slot",
             result["modeled_maps"]["legacy_bpf_map_def"]["semantics"][
                 "BPF_MAP_TYPE_ARRAY"
+            ],
+        )
+        self.assertIn(
+            "metadata-only",
+            result["modeled_maps"]["legacy_bpf_map_def"]["semantics"][
+                "BPF_MAP_TYPE_PERF_EVENT_ARRAY"
             ],
         )
         self.assertIn(
@@ -1819,6 +1863,10 @@ class CliTests(unittest.TestCase):
             "BPF_MAP_TYPE_RINGBUF",
             result["modeled_maps"]["btf_defined_maps"]["map_types"],
         )
+        self.assertIn(
+            "BPF_MAP_TYPE_PERF_EVENT_ARRAY",
+            result["modeled_maps"]["btf_defined_maps"]["map_types"],
+        )
         self.assertEqual(result["test_gates"]["real_app_corpus"], "make test-corpus")
         self.assertEqual(result["test_gates"]["python_coverage"], "make test-python-coverage")
         self.assertIn(
@@ -1834,7 +1882,7 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
-            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, and ringbuf maps used by ringbuf_query",
+            "unsupported map types outside modeled hash, array, LRU hash, per-CPU variants, stack-trace maps used by get_stackid, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -1931,6 +1979,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "unsupported ringbuf_query map types or flags outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported perf_event_read map types or flags outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2085,11 +2137,15 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "perf_event_read perf-event-array symbolic-counter equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "csum_diff zero-length seed identity and 4-byte modeled-memory diff equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
-            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, and ringbuf maps used by ringbuf_query",
+            "map types beyond hash, array, LRU hash, per-CPU hash/array/LRU hash maps, stack-trace maps used by get_stackid, ringbuf maps used by ringbuf_query, and perf-event arrays used by perf_event_read",
             result["known_gaps"],
         )
         self.assertIn("CO-RE relocation modeling", result["known_gaps"])
@@ -2135,6 +2191,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_ringbuf_query flags outside BPF_RB_AVAIL_DATA/BPF_RB_RING_SIZE/BPF_RB_CONS_POS/BPF_RB_PROD_POS, exact snapshot values, producer/consumer ordering, and ringbuf output/reserve/submit/discard side effects",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_perf_event_read map types other than BPF_MAP_TYPE_PERF_EVENT_ARRAY, flags outside in-bounds indices or BPF_F_CURRENT_CPU, exact counter values, and ABI error/counter coupling",
             result["known_gaps"],
         )
         self.assertIn(

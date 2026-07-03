@@ -297,6 +297,13 @@ CASES = [
         section="perf_event",
     ),
     CorpusCase(
+        name="tp_perf_event_read_equivalent",
+        old_source="tp_perf_event_read_old.c",
+        new_source="tp_perf_event_read_new.c",
+        expected="PASS",
+        section="tracepoint/syscalls/sys_enter_execve",
+    ),
+    CorpusCase(
         name="tp_get_stackid_equivalent",
         old_source="tp_get_stackid_old.c",
         new_source="tp_get_stackid_new.c",

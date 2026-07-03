@@ -49,6 +49,8 @@ uint64_t compute_get_stackid_helper(uint64_t ctx, uint64_t map_id,
                                     uint64_t flags, prog_state& ps);
 uint64_t compute_ringbuf_query_helper(uint64_t map_id, uint64_t flags,
                                       prog_state& ps);
+uint64_t compute_perf_event_read_helper(uint64_t map_id, uint64_t flags,
+                                        prog_state& ps);
 uint64_t compute_csum_diff_helper(uint64_t from, uint64_t from_size,
                                   uint64_t to, uint64_t to_size,
                                   uint64_t seed, prog_state& ps,
@@ -124,6 +126,8 @@ z3::expr predicate_get_stackid_helper(z3::expr ctx, z3::expr addr_map,
                                       smt_var& sv);
 z3::expr predicate_ringbuf_query_helper(z3::expr addr_map, z3::expr flags,
                                         z3::expr out, smt_var& sv);
+z3::expr predicate_perf_event_read_helper(z3::expr addr_map, z3::expr flags,
+                                          z3::expr out, smt_var& sv);
 z3::expr predicate_csum_diff_helper(z3::expr from, z3::expr from_size,
                                     z3::expr to, z3::expr to_size,
                                     z3::expr seed, z3::expr out,
@@ -240,6 +244,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_ringbuf_query:
       ps.reg_safety_chk(0, vector<int> {1, 2});
       return compute_ringbuf_query_helper(r1, r2, ps);
+    case BPF_FUNC_perf_event_read:
+      ps.reg_safety_chk(0, vector<int> {1, 2});
+      return compute_perf_event_read_helper(r1, r2, ps);
     case BPF_FUNC_csum_diff:
       ps.reg_safety_chk(0, vector<int> {1, 2, 3, 4, 5});
       return compute_csum_diff_helper(r1, r2, r3, r4, r5, ps, sr, chk_safety);
@@ -730,6 +737,18 @@ uint64_t compute_ringbuf_query_helper(uint64_t map_id, uint64_t flags,
   }
   if (flags > BPF_RB_PROD_POS) {
     throw string("unsupported bpf_ringbuf_query flags: " + to_string(flags));
+  }
+  return compute_symbolic_u64_helper(ps);
+}
+
+uint64_t compute_perf_event_read_helper(uint64_t map_id, uint64_t flags,
+                                        prog_state& ps) {
+  if (map_id >= mem_t::maps_number() ||
+      mem_t::map_kernel_type((int)map_id) != BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+    throw string("unsupported BPF_FUNC_perf_event_read map; expected perf-event array map");
+  }
+  if (flags != BPF_F_CURRENT_CPU && flags >= mem_t::map_max_entries((int)map_id)) {
+    throw string("unsupported bpf_perf_event_read flags: " + to_string(flags));
   }
   return compute_symbolic_u64_helper(ps);
 }
@@ -2497,6 +2516,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
     return predicate_get_stackid_helper(r1, r2, r3, r0, sv);
   } else if (bpf_helper_is_ringbuf_query(func_id)) {
     return predicate_ringbuf_query_helper(r1, r2, r0, sv);
+  } else if (bpf_helper_is_perf_event_read(func_id)) {
+    return predicate_perf_event_read_helper(r1, r2, r0, sv);
   } else if (bpf_helper_is_csum_diff(func_id)) {
     return predicate_csum_diff_helper(r1, r2, r3, r4, r5, r0, sv, block,
                                       enable_addr_off, is_win);
@@ -2759,6 +2780,33 @@ z3::expr predicate_ringbuf_query_helper(z3::expr addr_map, z3::expr flags,
       (flags == to_expr((int64_t)BPF_RB_CONS_POS)) ||
       (flags == to_expr((int64_t)BPF_RB_PROD_POS));
   return ringbuf_map && allowed_flags && predicate_symbolic_u64_helper(out, sv);
+}
+
+z3::expr predicate_perf_event_read_helper(z3::expr addr_map, z3::expr flags,
+                                          z3::expr out, smt_var& sv) {
+  vector<int> map_ids;
+  vector<z3::expr> map_id_path_conds;
+  sv.get_map_id(map_ids, map_id_path_conds, addr_map);
+  if (map_ids.size() == 0) {
+    throw string("unsupported BPF_FUNC_perf_event_read map; expected perf-event array map");
+  }
+
+  z3::expr perf_event_map = Z3_false;
+  z3::expr allowed_flags = Z3_false;
+  for (int i = 0; i < map_ids.size(); i++) {
+    if (mem_t::map_kernel_type(map_ids[i]) != BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+      continue;
+    }
+    z3::expr cond = map_id_path_conds[i];
+    perf_event_map = perf_event_map || cond;
+    z3::expr flags_for_map = (flags == to_expr((uint64_t)BPF_F_CURRENT_CPU));
+    for (unsigned int idx = 0; idx < mem_t::map_max_entries(map_ids[i]); idx++) {
+      flags_for_map = flags_for_map || (flags == to_expr((uint64_t)idx));
+    }
+    allowed_flags = allowed_flags || (cond && flags_for_map);
+  }
+
+  return perf_event_map && allowed_flags && predicate_symbolic_u64_helper(out, sv);
 }
 
 z3::expr predicate_csum_diff_helper(z3::expr from, z3::expr from_size,

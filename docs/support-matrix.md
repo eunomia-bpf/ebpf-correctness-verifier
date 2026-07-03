@@ -17,10 +17,10 @@ slice. Anything outside this table should return `UNKNOWN`, not `PASS`.
 | Metadata source | Status | Notes |
 | --- | --- | --- |
 | explicit `.maps` file | Modeled | Selected with `--smt-map`. |
-| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, `BPF_MAP_TYPE_STACK_TRACE`, `BPF_MAP_TYPE_RINGBUF`, or per-CPU hash/array/LRU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
-| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, stack-trace, and per-CPU variants; ringbuf maps may omit key/value metadata. Symbol-named multi-map relocations are patched by map name. |
+| legacy `SEC("maps") struct bpf_map_def` | Modeled subset | Auto-extracted when both objects provide matching `BPF_MAP_TYPE_HASH`, `BPF_MAP_TYPE_ARRAY`, `BPF_MAP_TYPE_LRU_HASH`, `BPF_MAP_TYPE_STACK_TRACE`, `BPF_MAP_TYPE_RINGBUF`, `BPF_MAP_TYPE_PERF_EVENT_ARRAY`, or per-CPU hash/array/LRU variants. Single-map `R_BPF_64_64` relocations are patched into map-id pseudo instructions. |
+| libbpf-style BTF `SEC(".maps")` maps | Modeled subset | Auto-extracts `__uint(type)`, `__uint(max_entries)`, optional `__uint(map_flags)`, `__type(key)`, and `__type(value)` for hash, array, LRU hash, perf-event array, stack-trace, and per-CPU variants; ringbuf maps may omit key/value metadata. Symbol-named multi-map relocations are patched by map name. |
 | other BTF map forms | Unknown | Map-in-map and non-standard metadata encodings remain unsupported. |
-| other map types | Unknown | Queue, stack, perf-event, prog-array, map-in-map, LPM trie, and storage maps are not modeled as generic key/value maps. |
+| other map types | Unknown | Queue, stack, prog-array, map-in-map, LPM trie, and storage maps are not modeled as generic key/value maps. |
 
 The current SMT model treats hash maps as generic key/value maps. LRU hash maps
 use the same hash-compatible model; LRU eviction, capacity pressure, and dynamic
@@ -40,8 +40,11 @@ remain a precision gap. Stack-trace maps are accepted only as metadata for
 maps return `UNKNOWN`. Ringbuf maps are accepted only as metadata for
 `ringbuf_query`; ordinary map lookup, update, delete, output, reserve, submit,
 discard, and dynptr/user-ringbuf operations remain outside the modeled slice
-and return `UNKNOWN`. Other map types are rejected during automatic metadata
-extraction rather than silently modeled as ordinary maps.
+and return `UNKNOWN`. Perf-event array maps are accepted only as metadata for
+`perf_event_read`; ordinary map lookup/update/delete, `perf_event_output`, and
+`perf_event_read_value` remain outside the modeled slice and return `UNKNOWN`.
+Other map types are rejected during automatic metadata extraction rather than
+silently modeled as ordinary maps.
 
 ## Helpers
 
@@ -70,6 +73,7 @@ extraction rather than silently modeled as ordinary maps.
 | `read_branch_records` | Modeled subset | raw smoke, perf_event real-app corpus |
 | `get_stackid` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `ringbuf_query` | Modeled subset | raw smoke, XDP real-app corpus |
+| `perf_event_read` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `csum_diff` | Modeled subset | raw smoke, XDP real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_load_bytes_relative` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -171,6 +175,13 @@ across old and new programs by call sequence. Exact snapshot values,
 producer/consumer ordering, invalid flags, non-ringbuf maps, and ringbuf
 output/reserve/submit/discard side effects remain unsupported and return
 `UNKNOWN`.
+`perf_event_read` is modeled for statically visible
+`BPF_MAP_TYPE_PERF_EVENT_ARRAY` maps and constant flags that are either an
+in-bounds map index or `BPF_F_CURRENT_CPU`. It returns a symbolic 64-bit
+counter/error value shared across old and new programs by call sequence. Exact
+counter values, ABI error/counter coupling, dynamic flags, non-perf-event maps,
+`perf_event_read_value` memory writes, and `perf_event_output` side effects
+remain unsupported and return `UNKNOWN`.
 `csum_diff` is modeled for statically visible 0-byte buffers and statically
 visible 4-byte buffers in modeled memory. The zero-length case returns the low
 32 bits of `seed` zero-extended into `R0`; the 4-byte case reads one modeled

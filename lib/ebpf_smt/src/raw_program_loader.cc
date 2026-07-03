@@ -96,6 +96,8 @@ map_attr extract_attrs_from_map(string line) {
     map_type = MAP_TYPE_array;
   } else if (kernel_map_type == BPF_MAP_TYPE_STACK_TRACE) {
     map_type = MAP_TYPE_stack_trace;
+  } else if (kernel_map_type == BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+    map_type = MAP_TYPE_perf_event_array;
   } else if (kernel_map_type == BPF_MAP_TYPE_RINGBUF) {
     map_type = MAP_TYPE_ringbuf;
   } else {
@@ -207,6 +209,10 @@ void validate_bounded_memory_helpers(inst* program, int length) {
            map_type == BPF_MAP_TYPE_PERCPU_ARRAY ||
            map_type == BPF_MAP_TYPE_LRU_HASH ||
            map_type == BPF_MAP_TYPE_LRU_PERCPU_HASH;
+  };
+
+  auto perf_event_read_flags_supported = [](uint64_t flags, uint64_t map_id) {
+    return flags == BPF_F_CURRENT_CPU || flags < mem_t::map_max_entries(map_id);
   };
 
   for (int i = 0; i < length; i++) {
@@ -434,6 +440,15 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           if (!has_const[2] ||
               const_val[2] > ringbuf_query_max_supported_flag) {
             throw string("unsupported bpf_ringbuf_query flags; expected constant BPF_RB_* query flag");
+          }
+        } else if (bpf_helper_is_perf_event_read(insn._imm)) {
+          if (!has_const[1] || const_val[1] >= mem_t::maps_number() ||
+              mem_t::map_kernel_type(const_val[1]) != BPF_MAP_TYPE_PERF_EVENT_ARRAY) {
+            throw string("unsupported BPF_FUNC_perf_event_read map; expected statically visible perf-event array map");
+          }
+          if (!has_const[2] ||
+              !perf_event_read_flags_supported(const_val[2], const_val[1])) {
+            throw string("unsupported bpf_perf_event_read flags; expected constant in-bounds index or BPF_F_CURRENT_CPU");
           }
         } else if (insn._imm == BPF_FUNC_get_current_ancestor_cgroup_id) {
           if (!has_const[1] || const_val[1] != 0) {
