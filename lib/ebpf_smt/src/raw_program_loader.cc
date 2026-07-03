@@ -461,7 +461,8 @@ void validate_bounded_memory_helpers(inst* program, int length) {
           if (!has_const[1] || const_val[1] != 0) {
             throw string("unsupported bpf_get_current_ancestor_cgroup_id ancestor_level; expected constant 0");
           }
-        } else if (bpf_helper_is_skb_ancestor_cgroup_id(insn._imm)) {
+        } else if (bpf_helper_is_skb_ancestor_cgroup_id(insn._imm) ||
+                   bpf_helper_is_sk_ancestor_cgroup_id(insn._imm)) {
           if (!has_original_ctx[1]) {
             throw string("unsupported " + inst::func_to_str(insn._imm) + " ctx; expected original context argument");
           }

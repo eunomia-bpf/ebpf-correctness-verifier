@@ -227,6 +227,13 @@ CASES = [
         section="classifier",
     ),
     CorpusCase(
+        name="sk_skb_cgroup_helpers_equivalent",
+        old_source="sk_skb_cgroup_helpers_old.c",
+        new_source="sk_skb_cgroup_helpers_new.c",
+        expected="PASS",
+        section="sk_skb/stream_parser",
+    ),
+    CorpusCase(
         name="tp_get_current_comm_equivalent",
         old_source="tp_get_current_comm_old.c",
         new_source="tp_get_current_comm_new.c",

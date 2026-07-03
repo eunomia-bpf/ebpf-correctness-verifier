@@ -42,7 +42,8 @@ runs CTest. CTest covers:
   scalar helpers including modern ktime helpers, `map_lookup_percpu_elem` CPU-0
   lookup, `get_current_task`, `get_current_task_btf`,
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
-  `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`,
+  `get_socket_uid`, socket cgroup helpers, `xdp_get_buff_len`,
+  `get_func_ip`, `get_attach_cookie`,
   `get_func_arg` / `get_func_ret` / `get_func_arg_cnt` original-context
   tracing lookups,
   `get_retval` cgroup return-value reads,
@@ -114,6 +115,8 @@ invocations, and emits:
 - TC/skb metadata helper original-skb-context symbolic scalar equivalence;
 - `skb_ancestor_cgroup_id` original-skb-context level-0 symbolic scalar
   equivalence;
+- `sk_cgroup_id` and `sk_ancestor_cgroup_id` original-socket-context symbolic
+  scalar equivalence;
 - `get_socket_cookie` and `get_socket_uid` original-context symbolic scalar
   equivalence;
 - `xdp_get_buff_len` original-XDP-context symbolic scalar equivalence;
@@ -197,6 +200,9 @@ The current test suite does not prove support for:
   pointers outside modeled memory;
 - TC/skb metadata helper arguments other than the original skb context;
 - `bpf_skb_ancestor_cgroup_id` arguments other than the original skb context
+  or ancestor levels other than 0;
+- `bpf_sk_cgroup_id` arguments other than the original socket context;
+- `bpf_sk_ancestor_cgroup_id` arguments other than the original socket context
   or ancestor levels other than 0;
 - `bpf_get_socket_cookie` and `bpf_get_socket_uid` arguments other than the
   original context;

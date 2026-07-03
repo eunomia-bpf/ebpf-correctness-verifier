@@ -91,7 +91,8 @@ uint64_t compute_current_ancestor_cgroup_id_helper(uint64_t ancestor_level,
                                                    prog_state& ps);
 uint64_t compute_skb_ancestor_cgroup_id_helper(uint64_t ctx,
                                                uint64_t ancestor_level,
-                                               prog_state& ps);
+                                               prog_state& ps,
+                                               const string& helper_name);
 uint64_t compute_ctx_symbolic_u64_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
 uint64_t compute_ctx_symbolic_u32_helper(uint64_t ctx, prog_state& ps,

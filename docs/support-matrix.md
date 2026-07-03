@@ -92,6 +92,8 @@ silently modeled as ordinary maps.
 | `skb_cgroup_id` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_ancestor_cgroup_id` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `sk_cgroup_id` | Modeled subset | raw smoke, sk_skb real-app corpus |
+| `sk_ancestor_cgroup_id` | Modeled subset | raw smoke, sk_skb real-app corpus |
 | `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_func_arg` | Modeled subset | raw smoke, fentry real-app corpus |
@@ -135,6 +137,12 @@ multiple calls, and `set_retval` side effects remain outside the modeled slice.
 and does not encode packet-length or `data`/`data_end` relations.
 `skb_ancestor_cgroup_id` additionally requires a statically visible
 `ancestor_level` 0; other levels return `UNKNOWN`.
+`sk_cgroup_id` is modeled for original socket context arguments as a symbolic
+64-bit cgroup id shared across old and new programs by call sequence.
+`sk_ancestor_cgroup_id` additionally requires a statically visible
+`ancestor_level` 0. Modified socket contexts and other ancestor levels return
+`UNKNOWN`; exact socket/cgroup membership and hierarchy semantics are not
+modeled.
 `get_current_ancestor_cgroup_id` is modeled only for statically visible
 `ancestor_level` 0; other levels remain unsupported and return `UNKNOWN`.
 `get_current_comm` is modeled for statically visible buffer sizes from 1

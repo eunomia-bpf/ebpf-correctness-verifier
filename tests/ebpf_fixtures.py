@@ -75,6 +75,8 @@ BPF_FUNC_READ_BRANCH_RECORDS = 119
 BPF_FUNC_GET_NETNS_COOKIE = 122
 BPF_FUNC_GET_CURRENT_ANCESTOR_CGROUP_ID = 123
 BPF_FUNC_KTIME_GET_BOOT_NS = 125
+BPF_FUNC_SK_CGROUP_ID = 128
+BPF_FUNC_SK_ANCESTOR_CGROUP_ID = 129
 BPF_FUNC_RINGBUF_QUERY = 134
 BPF_FUNC_COPY_FROM_USER = 148
 BPF_FUNC_SKB_CGROUP_CLASSID = 151
@@ -847,6 +849,25 @@ def skb_ancestor_cgroup_id_mask(
 
 def skb_cgroup_classid_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_SKB_CGROUP_CLASSID, mask, original_ctx)
+
+
+def sk_cgroup_id_mask(mask: int, original_ctx: bool = True) -> bytes:
+    return ctx_helper_mask(BPF_FUNC_SK_CGROUP_ID, mask, original_ctx)
+
+
+def sk_ancestor_cgroup_id_mask(
+    mask: int, original_ctx: bool = True, level: int = 0
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return (
+        prefix
+        + raw_insn(BPF_ALU64_MOV_K, dst=2, imm=level)
+        + raw_insn(BPF_CALL, imm=BPF_FUNC_SK_ANCESTOR_CGROUP_ID)
+        + raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask)
+        + raw_insn(BPF_EXIT)
+    )
 
 
 def socket_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:

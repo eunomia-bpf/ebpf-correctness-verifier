@@ -187,6 +187,9 @@ The current modeled helper set is:
 - `bpf_skb_ancestor_cgroup_id` for original skb context arguments and
   statically visible ancestor level 0;
 - `bpf_skb_cgroup_classid` for original skb context arguments;
+- `bpf_sk_cgroup_id` for original socket context arguments;
+- `bpf_sk_ancestor_cgroup_id` for original socket context arguments and
+  statically visible ancestor level 0;
 - `bpf_get_func_ip` for original tracing context arguments;
 - `bpf_get_attach_cookie` for original tracing context arguments;
 - `bpf_get_func_arg` for original tracing context arguments, statically
@@ -255,6 +258,11 @@ unsupported and must return `UNKNOWN`.
 context argument and `R2` is a statically visible constant 0; modified context
 arguments or other ancestor levels remain unsupported and must return
 `UNKNOWN`.
+`bpf_sk_cgroup_id` follows the original socket context restriction with a
+symbolic 64-bit return. `bpf_sk_ancestor_cgroup_id` additionally requires
+`R2` to be a statically visible constant 0. Modified socket contexts, other
+ancestor levels, exact socket/cgroup membership, and hierarchy semantics remain
+unsupported and must return `UNKNOWN`.
 
 `bpf_get_current_ancestor_cgroup_id` is modeled as a symbolic 64-bit scalar
 only when `R1` is a statically visible constant 0. Other ancestor levels remain

@@ -182,7 +182,8 @@ current-CPU-view update/lookup, `map_lookup_percpu_elem` CPU-0 lookups,
 symbolic random helpers, symbolic time-like scalar helpers including modern
 ktime helpers, current-task pointer reads including `get_current_task_btf`,
 `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
-`get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`,
+`get_socket_uid`, socket cgroup helpers, `xdp_get_buff_len`, `get_func_ip`,
+`get_attach_cookie`,
 `get_func_arg` / `get_func_ret` / `get_func_arg_cnt` original-context tracing
 lookups,
 `get_retval` cgroup return-value reads,

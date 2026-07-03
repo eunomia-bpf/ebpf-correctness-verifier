@@ -19,7 +19,8 @@ uint64_t compute_current_ancestor_cgroup_id_helper(uint64_t ancestor_level,
                                                    prog_state& ps);
 uint64_t compute_skb_ancestor_cgroup_id_helper(uint64_t ctx,
                                                uint64_t ancestor_level,
-                                               prog_state& ps);
+                                               prog_state& ps,
+                                               const string& helper_name);
 uint64_t compute_ctx_symbolic_u64_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
 uint64_t compute_ctx_symbolic_u32_helper(uint64_t ctx, prog_state& ps,
@@ -304,10 +305,18 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
       return compute_ctx_symbolic_u64_helper(r1, ps, "BPF_FUNC_skb_cgroup_id");
     case BPF_FUNC_skb_ancestor_cgroup_id:
       ps.reg_safety_chk(0, vector<int> {1, 2});
-      return compute_skb_ancestor_cgroup_id_helper(r1, r2, ps);
+      return compute_skb_ancestor_cgroup_id_helper(r1, r2, ps,
+                                                   "BPF_FUNC_skb_ancestor_cgroup_id");
     case BPF_FUNC_skb_cgroup_classid:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_ctx_symbolic_u32_helper(r1, ps, "BPF_FUNC_skb_cgroup_classid");
+    case BPF_FUNC_sk_cgroup_id:
+      ps.reg_safety_chk(0, vector<int> {1});
+      return compute_ctx_symbolic_u64_helper(r1, ps, "BPF_FUNC_sk_cgroup_id");
+    case BPF_FUNC_sk_ancestor_cgroup_id:
+      ps.reg_safety_chk(0, vector<int> {1, 2});
+      return compute_skb_ancestor_cgroup_id_helper(r1, r2, ps,
+                                                   "BPF_FUNC_sk_ancestor_cgroup_id");
     case BPF_FUNC_get_func_ip:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_ctx_symbolic_u64_helper(r1, ps, "BPF_FUNC_get_func_ip");
@@ -450,12 +459,13 @@ uint64_t compute_current_ancestor_cgroup_id_helper(uint64_t ancestor_level,
 
 uint64_t compute_skb_ancestor_cgroup_id_helper(uint64_t ctx,
                                                uint64_t ancestor_level,
-                                               prog_state& ps) {
+                                               prog_state& ps,
+                                               const string& helper_name) {
   if (ctx != ps._input_reg_val) {
-    throw string("unsupported BPF_FUNC_skb_ancestor_cgroup_id ctx; expected original context argument");
+    throw string("unsupported " + helper_name + " ctx; expected original context argument");
   }
   if (ancestor_level != 0) {
-    throw string("unsupported BPF_FUNC_skb_ancestor_cgroup_id ancestor_level: " +
+    throw string("unsupported " + helper_name + " ancestor_level: " +
                  to_string(ancestor_level));
   }
   return compute_symbolic_u64_helper(ps);
@@ -2578,7 +2588,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
                                             enable_addr_off, is_win);
   } else if (func_id == BPF_FUNC_get_current_ancestor_cgroup_id) {
     return predicate_current_ancestor_cgroup_id_helper(r1, r0, sv);
-  } else if (func_id == BPF_FUNC_skb_ancestor_cgroup_id) {
+  } else if (func_id == BPF_FUNC_skb_ancestor_cgroup_id ||
+             func_id == BPF_FUNC_sk_ancestor_cgroup_id) {
     return predicate_skb_ancestor_cgroup_id_helper(r1, r2, r0, sv);
   } else if (bpf_helper_returns_ctx_symbolic_u32(func_id)) {
     return predicate_ctx_symbolic_u32_helper(r1, r0, sv);

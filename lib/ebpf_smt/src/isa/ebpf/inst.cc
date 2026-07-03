@@ -300,6 +300,8 @@ string inst::func_to_str(int func_id) {
       MAPPER(skb_cgroup_id)
       MAPPER(skb_ancestor_cgroup_id)
       MAPPER(skb_cgroup_classid)
+      MAPPER(sk_cgroup_id)
+      MAPPER(sk_ancestor_cgroup_id)
       MAPPER(get_current_task_btf)
       MAPPER(ktime_get_coarse_ns)
       MAPPER(get_func_ip)
@@ -1166,6 +1168,8 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_skb_cgroup_id: regs = {1}; return;
         case BPF_FUNC_skb_ancestor_cgroup_id: regs = {1, 2}; return;
         case BPF_FUNC_skb_cgroup_classid: regs = {1}; return;
+        case BPF_FUNC_sk_cgroup_id: regs = {1}; return;
+        case BPF_FUNC_sk_ancestor_cgroup_id: regs = {1, 2}; return;
         case BPF_FUNC_get_current_task_btf: return;
         case BPF_FUNC_ktime_get_coarse_ns: return;
         case BPF_FUNC_get_func_ip: regs = {1}; return;

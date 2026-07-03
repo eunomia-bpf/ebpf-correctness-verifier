@@ -76,6 +76,9 @@ static __u64 (*bpf_get_current_ancestor_cgroup_id)(int ancestor_level) =
 static __u64 (*bpf_ringbuf_query)(void *ringbuf, __u64 flags) = (void *)134;
 static __u64 (*bpf_skb_cgroup_id)(void *ctx) = (void *)79;
 static __u32 (*bpf_skb_cgroup_classid)(void *ctx) = (void *)151;
+static __u64 (*bpf_sk_cgroup_id)(void *ctx) = (void *)128;
+static __u64 (*bpf_sk_ancestor_cgroup_id)(void *ctx, int ancestor_level) =
+    (void *)129;
 static long (*bpf_probe_read)(void *dst, __u32 size,
                               const void *unsafe_ptr) = (void *)4;
 static long (*bpf_probe_read_user)(void *dst, __u32 size,

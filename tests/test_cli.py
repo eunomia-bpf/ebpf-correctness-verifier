@@ -1791,6 +1791,14 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["sk_cgroup_id"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
+            result["modeled_helpers"]["sk_ancestor_cgroup_id"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["get_func_ip"]["status"],
             "modeled-subset",
         )
@@ -1931,6 +1939,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "unsupported skb_ancestor_cgroup_id ctx arguments or ancestor levels outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
+            "unsupported sk_cgroup_id/sk_ancestor_cgroup_id ctx arguments or ancestor levels outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
@@ -2078,6 +2090,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "skb_ancestor_cgroup_id original-skb-ctx level-0 symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "sk_cgroup_id/sk_ancestor_cgroup_id original-sk-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
@@ -2251,6 +2267,14 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_skb_ancestor_cgroup_id arguments other than the original skb context or ancestor levels other than 0",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_sk_cgroup_id arguments other than the original socket context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_sk_ancestor_cgroup_id arguments other than the original socket context or ancestor levels other than 0",
             result["known_gaps"],
         )
         self.assertIn(

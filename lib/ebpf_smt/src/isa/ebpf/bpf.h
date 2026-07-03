@@ -347,10 +347,15 @@ static inline bool bpf_helper_is_skb_ancestor_cgroup_id(int func_id) {
   return func_id == BPF_FUNC_skb_ancestor_cgroup_id;
 }
 
+static inline bool bpf_helper_is_sk_ancestor_cgroup_id(int func_id) {
+  return func_id == BPF_FUNC_sk_ancestor_cgroup_id;
+}
+
 static inline bool bpf_helper_returns_ctx_symbolic_u64(int func_id) {
   return func_id == BPF_FUNC_get_netns_cookie ||
          func_id == BPF_FUNC_get_socket_cookie ||
          func_id == BPF_FUNC_skb_cgroup_id ||
+         func_id == BPF_FUNC_sk_cgroup_id ||
          func_id == BPF_FUNC_get_func_ip ||
          func_id == BPF_FUNC_get_attach_cookie ||
          func_id == BPF_FUNC_get_func_arg_cnt ||
@@ -475,7 +480,8 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
   if (bpf_helper_is_current_ancestor_cgroup_id(func_id)) {
     return 2;
   }
-  if (bpf_helper_is_skb_ancestor_cgroup_id(func_id)) {
+  if (bpf_helper_is_skb_ancestor_cgroup_id(func_id) ||
+      bpf_helper_is_sk_ancestor_cgroup_id(func_id)) {
     return 2;
   }
   if (bpf_helper_returns_ctx_symbolic_u64(func_id)) {

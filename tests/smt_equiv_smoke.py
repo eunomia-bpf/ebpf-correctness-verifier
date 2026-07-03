@@ -62,6 +62,8 @@ from ebpf_fixtures import (
     skb_ancestor_cgroup_id_mask,
     skb_cgroup_classid_mask,
     skb_cgroup_id_mask,
+    sk_ancestor_cgroup_id_mask,
+    sk_cgroup_id_mask,
     current_ancestor_cgroup_id_mask,
     ktime_boot_mask,
     ktime_coarse_mask,
@@ -328,6 +330,13 @@ def main(argv: list[str]) -> int:
         skb_cgroup_classid_a = tmp_path / "skb-cgroup-classid-a.ins"
         skb_cgroup_classid_b = tmp_path / "skb-cgroup-classid-b.ins"
         skb_cgroup_classid_bad_ctx = tmp_path / "skb-cgroup-classid-bad-ctx.ins"
+        sk_cgroup_id_a = tmp_path / "sk-cgroup-id-a.ins"
+        sk_cgroup_id_b = tmp_path / "sk-cgroup-id-b.ins"
+        sk_cgroup_id_bad_ctx = tmp_path / "sk-cgroup-id-bad-ctx.ins"
+        sk_ancestor_cgroup_id_a = tmp_path / "sk-ancestor-cgroup-id-a.ins"
+        sk_ancestor_cgroup_id_b = tmp_path / "sk-ancestor-cgroup-id-b.ins"
+        sk_ancestor_cgroup_id_bad_ctx = tmp_path / "sk-ancestor-cgroup-id-bad-ctx.ins"
+        sk_ancestor_cgroup_id_level1 = tmp_path / "sk-ancestor-cgroup-id-level1.ins"
         netns_a = tmp_path / "netns-a.ins"
         netns_b = tmp_path / "netns-b.ins"
         netns_bad_ctx = tmp_path / "netns-bad-ctx.ins"
@@ -699,6 +708,19 @@ def main(argv: list[str]) -> int:
         skb_cgroup_classid_bad_ctx.write_bytes(
             skb_cgroup_classid_mask(255, original_ctx=False)
         )
+        sk_cgroup_id_a.write_bytes(sk_cgroup_id_mask(255))
+        sk_cgroup_id_b.write_bytes(sk_cgroup_id_mask(255))
+        sk_cgroup_id_bad_ctx.write_bytes(
+            sk_cgroup_id_mask(255, original_ctx=False)
+        )
+        sk_ancestor_cgroup_id_a.write_bytes(sk_ancestor_cgroup_id_mask(255))
+        sk_ancestor_cgroup_id_b.write_bytes(sk_ancestor_cgroup_id_mask(255))
+        sk_ancestor_cgroup_id_bad_ctx.write_bytes(
+            sk_ancestor_cgroup_id_mask(255, original_ctx=False)
+        )
+        sk_ancestor_cgroup_id_level1.write_bytes(
+            sk_ancestor_cgroup_id_mask(255, level=1)
+        )
         netns_a.write_bytes(netns_cookie_mask(255))
         netns_b.write_bytes(netns_cookie_mask(255))
         netns_bad_ctx.write_bytes(netns_cookie_mask(255, original_ctx=False))
@@ -1041,6 +1063,8 @@ def main(argv: list[str]) -> int:
             (skb_cgroup_id_a, skb_cgroup_id_b),
             (skb_ancestor_cgroup_id_a, skb_ancestor_cgroup_id_b),
             (skb_cgroup_classid_a, skb_cgroup_classid_b),
+            (sk_cgroup_id_a, sk_cgroup_id_b),
+            (sk_ancestor_cgroup_id_a, sk_ancestor_cgroup_id_b),
             (netns_a, netns_b),
             (socket_cookie_a, socket_cookie_b),
             (socket_uid_a, socket_uid_b),
@@ -1103,11 +1127,23 @@ def main(argv: list[str]) -> int:
             (skb_cgroup_id_bad_ctx, "BPF_FUNC_skb_cgroup_id"),
             (skb_ancestor_cgroup_id_bad_ctx, "BPF_FUNC_skb_ancestor_cgroup_id"),
             (skb_cgroup_classid_bad_ctx, "BPF_FUNC_skb_cgroup_classid"),
+            (sk_cgroup_id_bad_ctx, "BPF_FUNC_sk_cgroup_id"),
+            (sk_ancestor_cgroup_id_bad_ctx, "BPF_FUNC_sk_ancestor_cgroup_id"),
         ]:
             code, payload, stderr = run_case(tool, bad_ctx_path, bad_ctx_path, maps, desc)
             assert code == 2, (code, payload, stderr)
             assert payload["result"] == "UNKNOWN", payload
             assert f"unsupported {helper_name} ctx" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, sk_ancestor_cgroup_id_level1, sk_ancestor_cgroup_id_level1, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert (
+            "unsupported BPF_FUNC_sk_ancestor_cgroup_id ancestor_level"
+            in payload["reason"]
+        ), payload
 
         code, payload, stderr = run_case(
             tool, hash_recalc_bad_ctx, hash_recalc_bad_ctx, maps, desc
