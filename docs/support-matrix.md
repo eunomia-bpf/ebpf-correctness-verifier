@@ -65,6 +65,7 @@ extraction rather than silently modeled as ordinary maps.
 | `get_socket_cookie` | Modeled subset | raw smoke, XDP real-app corpus |
 | `get_socket_uid` | Modeled subset | raw smoke, XDP real-app corpus |
 | `skb_cgroup_id` | Modeled subset | raw smoke, TC classifier real-app corpus |
+| `skb_ancestor_cgroup_id` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_cgroup_classid` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `get_func_ip` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
@@ -84,6 +85,8 @@ dereference constraints remain outside the modeled slice.
 `skb_cgroup_classid`, `get_func_ip`, and `get_attach_cookie` are modeled only
 when the helper receives the original program context argument; modified or
 otherwise untracked context arguments remain unsupported and return `UNKNOWN`.
+`skb_ancestor_cgroup_id` additionally requires a statically visible
+`ancestor_level` 0; other levels return `UNKNOWN`.
 `get_current_ancestor_cgroup_id` is modeled only for statically visible
 `ancestor_level` 0; other levels remain unsupported and return `UNKNOWN`.
 `get_current_comm` is modeled for the common `TASK_COMM_LEN` case only: the

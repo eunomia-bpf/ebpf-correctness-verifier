@@ -44,7 +44,8 @@ runs CTest. CTest covers:
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
   `get_socket_uid`, `get_func_ip`, and `get_attach_cookie` original-context
   lookups,
-  `get_current_ancestor_cgroup_id` level-0 lookups, `get_current_comm`,
+  `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
+  lookups, `get_current_comm`,
   bounded `probe_read` copies, concrete counterexamples, and unsupported-helper
   or unsupported-map `UNKNOWN`.
 
@@ -97,6 +98,8 @@ invocations, and emits:
 - `get_netns_cookie` original-context symbolic scalar equivalence;
 - `get_hash_recalc` original-skb-context symbolic scalar equivalence;
 - TC/skb metadata helper original-skb-context symbolic scalar equivalence;
+- `skb_ancestor_cgroup_id` original-skb-context level-0 symbolic scalar
+  equivalence;
 - `get_socket_cookie` and `get_socket_uid` original-context symbolic scalar
   equivalence;
 - `get_func_ip` and `get_attach_cookie` original-context symbolic scalar
@@ -131,6 +134,8 @@ The current test suite does not prove support for:
 - `bpf_get_netns_cookie` arguments other than the original context;
 - `bpf_get_hash_recalc` arguments other than the original skb context;
 - TC/skb metadata helper arguments other than the original skb context;
+- `bpf_skb_ancestor_cgroup_id` arguments other than the original skb context
+  or ancestor levels other than 0;
 - `bpf_get_socket_cookie` and `bpf_get_socket_uid` arguments other than the
   original context;
 - `bpf_get_func_ip` and `bpf_get_attach_cookie` arguments other than the

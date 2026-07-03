@@ -1651,6 +1651,10 @@ class CliTests(unittest.TestCase):
             "modeled-subset",
         )
         self.assertEqual(
+            result["modeled_helpers"]["skb_ancestor_cgroup_id"]["status"],
+            "modeled-subset",
+        )
+        self.assertEqual(
             result["modeled_helpers"]["skb_cgroup_classid"]["status"],
             "modeled-subset",
         )
@@ -1732,6 +1736,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported skb_ancestor_cgroup_id ctx arguments or ancestor levels outside the modeled subset",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "unsupported get_socket_cookie/get_socket_uid ctx arguments outside the modeled subset",
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
@@ -1795,6 +1803,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
+            "skb_ancestor_cgroup_id original-skb-ctx level-0 symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
             "get_socket_cookie/get_socket_uid original-ctx symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
@@ -1849,6 +1861,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "TC/skb metadata helper arguments other than the original skb context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_skb_ancestor_cgroup_id arguments other than the original skb context or ancestor levels other than 0",
             result["known_gaps"],
         )
         self.assertIn(

@@ -131,6 +131,7 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_get_netns_cookie,
   BPF_FUNC_ktime_get_boot_ns,
   BPF_FUNC_skb_cgroup_id,
+  BPF_FUNC_skb_ancestor_cgroup_id,
   BPF_FUNC_skb_cgroup_classid,
   BPF_FUNC_get_current_task_btf,
   BPF_FUNC_ktime_get_coarse_ns,

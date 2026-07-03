@@ -43,6 +43,8 @@ static __u32 (*bpf_get_numa_node_id)(void) = (void *)42;
 static __u64 (*bpf_get_socket_cookie)(void *ctx) = (void *)46;
 static __u32 (*bpf_get_socket_uid)(void *ctx) = (void *)47;
 static __u64 (*bpf_get_current_cgroup_id)(void) = (void *)80;
+static __u64 (*bpf_skb_ancestor_cgroup_id)(void *ctx, int ancestor_level) =
+    (void *)83;
 static __u64 (*bpf_get_current_ancestor_cgroup_id)(int ancestor_level) =
     (void *)123;
 static __u64 (*bpf_skb_cgroup_id)(void *ctx) = (void *)79;

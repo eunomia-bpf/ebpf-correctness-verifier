@@ -81,6 +81,9 @@ uint64_t compute_map_lookup_percpu_helper(int addr_map, uint64_t addr_k, uint64_
                                           bool chk_safety = false);
 uint64_t compute_current_ancestor_cgroup_id_helper(uint64_t ancestor_level,
                                                    prog_state& ps);
+uint64_t compute_skb_ancestor_cgroup_id_helper(uint64_t ctx,
+                                               uint64_t ancestor_level,
+                                               prog_state& ps);
 uint64_t compute_ctx_symbolic_u64_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
 uint64_t compute_ctx_symbolic_u32_helper(uint64_t ctx, prog_state& ps,
@@ -153,6 +156,9 @@ z3::expr predicate_map_lookup_percpu_helper(z3::expr addr_map, z3::expr addr_k, 
                                             bool is_win = false);
 z3::expr predicate_current_ancestor_cgroup_id_helper(z3::expr ancestor_level,
                                                      z3::expr out, smt_var& sv);
+z3::expr predicate_skb_ancestor_cgroup_id_helper(z3::expr ctx,
+                                                 z3::expr ancestor_level,
+                                                 z3::expr out, smt_var& sv);
 z3::expr predicate_ctx_symbolic_u64_helper(z3::expr ctx, z3::expr out,
                                            smt_var& sv);
 z3::expr predicate_ctx_symbolic_u32_helper(z3::expr ctx, z3::expr out,

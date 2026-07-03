@@ -342,6 +342,10 @@ static inline bool bpf_helper_is_current_ancestor_cgroup_id(int func_id) {
   return func_id == BPF_FUNC_get_current_ancestor_cgroup_id;
 }
 
+static inline bool bpf_helper_is_skb_ancestor_cgroup_id(int func_id) {
+  return func_id == BPF_FUNC_skb_ancestor_cgroup_id;
+}
+
 static inline bool bpf_helper_returns_ctx_symbolic_u64(int func_id) {
   return func_id == BPF_FUNC_get_netns_cookie ||
          func_id == BPF_FUNC_get_socket_cookie ||
@@ -375,6 +379,9 @@ static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
     return 2;
   }
   if (bpf_helper_is_current_ancestor_cgroup_id(func_id)) {
+    return 2;
+  }
+  if (bpf_helper_is_skb_ancestor_cgroup_id(func_id)) {
     return 2;
   }
   if (bpf_helper_returns_ctx_symbolic_u64(func_id)) {

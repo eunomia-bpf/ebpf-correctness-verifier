@@ -45,6 +45,7 @@ BPF_FUNC_GET_SOCKET_COOKIE = 46
 BPF_FUNC_GET_SOCKET_UID = 47
 BPF_FUNC_SKB_CGROUP_ID = 79
 BPF_FUNC_GET_CURRENT_CGROUP_ID = 80
+BPF_FUNC_SKB_ANCESTOR_CGROUP_ID = 83
 BPF_FUNC_PROBE_READ_USER = 112
 BPF_FUNC_PROBE_READ_KERNEL = 113
 BPF_FUNC_JIFFIES64 = 118
@@ -354,6 +355,21 @@ def hash_recalc_mask(mask: int, original_ctx: bool = True) -> bytes:
 
 def skb_cgroup_id_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_SKB_CGROUP_ID, mask, original_ctx)
+
+
+def skb_ancestor_cgroup_id_mask(
+    mask: int, original_ctx: bool = True, level: int = 0
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return (
+        prefix
+        + raw_insn(BPF_ALU64_MOV_K, dst=2, imm=level)
+        + raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_ANCESTOR_CGROUP_ID)
+        + raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask)
+        + raw_insn(BPF_EXIT)
+    )
 
 
 def skb_cgroup_classid_mask(mask: int, original_ctx: bool = True) -> bytes:

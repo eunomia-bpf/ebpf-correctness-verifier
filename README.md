@@ -183,8 +183,9 @@ symbolic random helpers, symbolic time-like scalar helpers including modern
 ktime helpers, current-task pointer reads including `get_current_task_btf`,
 `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 `get_socket_uid`, `get_func_ip`, and `get_attach_cookie` original-context lookups,
-`get_current_ancestor_cgroup_id` level-0 lookups, `get_current_comm`, bounded
-`probe_read` copies over modeled memory, and other read-only scalar helpers, plus
+`skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0 lookups,
+`get_current_comm`, bounded `probe_read` copies over modeled memory, and other
+read-only scalar helpers, plus
 unsupported-helper and unsupported-map `UNKNOWN` behavior. It is not yet a
 complete CO-RE-aware object equivalence checker or a complete model of every
 eBPF helper.

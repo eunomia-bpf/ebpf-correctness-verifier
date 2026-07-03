@@ -29,6 +29,7 @@ from ebpf_fixtures import (
     func_ip_mask,
     hash_recalc_mask,
     route_realm_mask,
+    skb_ancestor_cgroup_id_mask,
     skb_cgroup_classid_mask,
     skb_cgroup_id_mask,
     current_ancestor_cgroup_id_mask,
@@ -205,6 +206,14 @@ def main(argv: list[str]) -> int:
         skb_cgroup_id_a = tmp_path / "skb-cgroup-id-a.ins"
         skb_cgroup_id_b = tmp_path / "skb-cgroup-id-b.ins"
         skb_cgroup_id_bad_ctx = tmp_path / "skb-cgroup-id-bad-ctx.ins"
+        skb_ancestor_cgroup_id_a = tmp_path / "skb-ancestor-cgroup-id-a.ins"
+        skb_ancestor_cgroup_id_b = tmp_path / "skb-ancestor-cgroup-id-b.ins"
+        skb_ancestor_cgroup_id_bad_ctx = (
+            tmp_path / "skb-ancestor-cgroup-id-bad-ctx.ins"
+        )
+        skb_ancestor_cgroup_id_level1 = (
+            tmp_path / "skb-ancestor-cgroup-id-level1.ins"
+        )
         skb_cgroup_classid_a = tmp_path / "skb-cgroup-classid-a.ins"
         skb_cgroup_classid_b = tmp_path / "skb-cgroup-classid-b.ins"
         skb_cgroup_classid_bad_ctx = tmp_path / "skb-cgroup-classid-bad-ctx.ins"
@@ -325,6 +334,14 @@ def main(argv: list[str]) -> int:
         skb_cgroup_id_a.write_bytes(skb_cgroup_id_mask(255))
         skb_cgroup_id_b.write_bytes(skb_cgroup_id_mask(255))
         skb_cgroup_id_bad_ctx.write_bytes(skb_cgroup_id_mask(255, original_ctx=False))
+        skb_ancestor_cgroup_id_a.write_bytes(skb_ancestor_cgroup_id_mask(255))
+        skb_ancestor_cgroup_id_b.write_bytes(skb_ancestor_cgroup_id_mask(255))
+        skb_ancestor_cgroup_id_bad_ctx.write_bytes(
+            skb_ancestor_cgroup_id_mask(255, original_ctx=False)
+        )
+        skb_ancestor_cgroup_id_level1.write_bytes(
+            skb_ancestor_cgroup_id_mask(255, level=1)
+        )
         skb_cgroup_classid_a.write_bytes(skb_cgroup_classid_mask(255))
         skb_cgroup_classid_b.write_bytes(skb_cgroup_classid_mask(255))
         skb_cgroup_classid_bad_ctx.write_bytes(
@@ -467,6 +484,7 @@ def main(argv: list[str]) -> int:
             (route_realm_a, route_realm_b),
             (hash_recalc_a, hash_recalc_b),
             (skb_cgroup_id_a, skb_cgroup_id_b),
+            (skb_ancestor_cgroup_id_a, skb_ancestor_cgroup_id_b),
             (skb_cgroup_classid_a, skb_cgroup_classid_b),
             (netns_a, netns_b),
             (socket_cookie_a, socket_cookie_b),
@@ -506,6 +524,7 @@ def main(argv: list[str]) -> int:
             (cgroup_classid_bad_ctx, "BPF_FUNC_get_cgroup_classid"),
             (route_realm_bad_ctx, "BPF_FUNC_get_route_realm"),
             (skb_cgroup_id_bad_ctx, "BPF_FUNC_skb_cgroup_id"),
+            (skb_ancestor_cgroup_id_bad_ctx, "BPF_FUNC_skb_ancestor_cgroup_id"),
             (skb_cgroup_classid_bad_ctx, "BPF_FUNC_skb_cgroup_classid"),
         ]:
             code, payload, stderr = run_case(tool, bad_ctx_path, bad_ctx_path, maps, desc)
@@ -540,6 +559,17 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported bpf_get_current_ancestor_cgroup_id ancestor_level" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool,
+            skb_ancestor_cgroup_id_level1,
+            skb_ancestor_cgroup_id_level1,
+            maps,
+            desc,
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported BPF_FUNC_skb_ancestor_cgroup_id ancestor_level" in payload["reason"], payload
 
         code, payload, stderr = run_case(tool, comm_bad_size, comm_bad_size, maps, desc)
         assert code == 2, (code, payload, stderr)

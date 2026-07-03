@@ -17,6 +17,9 @@ uint64_t compute_map_lookup_percpu_helper(int addr_map, uint64_t addr_k, uint64_
                                           prog_state& ps, simu_real& sr, bool chk_safety);
 uint64_t compute_current_ancestor_cgroup_id_helper(uint64_t ancestor_level,
                                                    prog_state& ps);
+uint64_t compute_skb_ancestor_cgroup_id_helper(uint64_t ctx,
+                                               uint64_t ancestor_level,
+                                               prog_state& ps);
 uint64_t compute_ctx_symbolic_u64_helper(uint64_t ctx, prog_state& ps,
                                          const string& helper_name);
 uint64_t compute_ctx_symbolic_u32_helper(uint64_t ctx, prog_state& ps,
@@ -39,6 +42,9 @@ z3::expr predicate_map_lookup_percpu_helper(z3::expr addr_map, z3::expr addr_k, 
                                             bool is_win);
 z3::expr predicate_current_ancestor_cgroup_id_helper(z3::expr ancestor_level,
                                                      z3::expr out, smt_var& sv);
+z3::expr predicate_skb_ancestor_cgroup_id_helper(z3::expr ctx,
+                                                 z3::expr ancestor_level,
+                                                 z3::expr out, smt_var& sv);
 z3::expr predicate_ctx_symbolic_u64_helper(z3::expr ctx, z3::expr out,
                                            smt_var& sv);
 z3::expr predicate_ctx_symbolic_u32_helper(z3::expr ctx, z3::expr out,
@@ -92,6 +98,9 @@ uint64_t compute_helper_function(int func_id, uint64_t r1, uint64_t r2, uint64_t
     case BPF_FUNC_skb_cgroup_id:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_ctx_symbolic_u64_helper(r1, ps, "BPF_FUNC_skb_cgroup_id");
+    case BPF_FUNC_skb_ancestor_cgroup_id:
+      ps.reg_safety_chk(0, vector<int> {1, 2});
+      return compute_skb_ancestor_cgroup_id_helper(r1, r2, ps);
     case BPF_FUNC_skb_cgroup_classid:
       ps.reg_safety_chk(0, vector<int> {1});
       return compute_ctx_symbolic_u32_helper(r1, ps, "BPF_FUNC_skb_cgroup_classid");
@@ -179,6 +188,19 @@ uint64_t compute_current_ancestor_cgroup_id_helper(uint64_t ancestor_level,
                                                    prog_state& ps) {
   if (ancestor_level != 0) {
     throw string("unsupported bpf_get_current_ancestor_cgroup_id ancestor_level: " +
+                 to_string(ancestor_level));
+  }
+  return compute_symbolic_u64_helper(ps);
+}
+
+uint64_t compute_skb_ancestor_cgroup_id_helper(uint64_t ctx,
+                                               uint64_t ancestor_level,
+                                               prog_state& ps) {
+  if (ctx != ps._input_reg_val) {
+    throw string("unsupported BPF_FUNC_skb_ancestor_cgroup_id ctx; expected original context argument");
+  }
+  if (ancestor_level != 0) {
+    throw string("unsupported BPF_FUNC_skb_ancestor_cgroup_id ancestor_level: " +
                  to_string(ancestor_level));
   }
   return compute_symbolic_u64_helper(ps);
@@ -1765,6 +1787,8 @@ z3::expr predicate_helper_function(int func_id, z3::expr r1, z3::expr r2, z3::ex
     return predicate_get_current_comm_helper(r1, r2, r0, sv, block, enable_addr_off);
   } else if (func_id == BPF_FUNC_get_current_ancestor_cgroup_id) {
     return predicate_current_ancestor_cgroup_id_helper(r1, r0, sv);
+  } else if (func_id == BPF_FUNC_skb_ancestor_cgroup_id) {
+    return predicate_skb_ancestor_cgroup_id_helper(r1, r2, r0, sv);
   } else if (bpf_helper_returns_ctx_symbolic_u32(func_id)) {
     return predicate_ctx_symbolic_u32_helper(r1, r0, sv);
   } else if (bpf_helper_returns_ctx_symbolic_u64(func_id)) {
@@ -1793,6 +1817,14 @@ z3::expr predicate_symbolic_u64_helper(z3::expr out, smt_var& sv) {
 z3::expr predicate_current_ancestor_cgroup_id_helper(z3::expr ancestor_level,
                                                      z3::expr out, smt_var& sv) {
   return (ancestor_level == to_expr((int64_t)0)) &&
+         predicate_symbolic_u64_helper(out, sv);
+}
+
+z3::expr predicate_skb_ancestor_cgroup_id_helper(z3::expr ctx,
+                                                 z3::expr ancestor_level,
+                                                 z3::expr out, smt_var& sv) {
+  return (ctx == smt_input::reg_expr(1)) &&
+         (ancestor_level == to_expr((int64_t)0)) &&
          predicate_symbolic_u64_helper(out, sv);
 }
 
