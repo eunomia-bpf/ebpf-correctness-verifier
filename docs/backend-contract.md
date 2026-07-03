@@ -181,6 +181,7 @@ The current modeled helper set is:
 - `bpf_get_attach_cookie` for original tracing context arguments;
 - `bpf_get_func_arg_cnt` for original tracing context arguments;
 - `bpf_get_current_ancestor_cgroup_id` for statically visible ancestor level 0;
+- `bpf_get_retval` as a symbolic cgroup return value;
 - `bpf_jiffies64`.
 
 Read-only scalar helpers are modeled as fresh symbolic scalar returns shared
@@ -218,6 +219,11 @@ restriction with a zero-extended symbolic 32-bit return.
 `bpf_skb_cgroup_classid` follow the same restriction for the original skb
 context with zero-extended symbolic 32-bit returns. `bpf_skb_cgroup_id` uses
 the original skb context restriction with a symbolic 64-bit return.
+`bpf_get_retval` returns a symbolic cgroup return value shared across old and
+new programs by call sequence. The model intentionally does not encode the
+exact signed 32-bit range, stability across repeated calls, or
+`bpf_set_retval` side effects; programs that call `bpf_set_retval` remain
+unsupported and must return `UNKNOWN`.
 `bpf_skb_ancestor_cgroup_id` is modeled only when `R1` is the original skb
 context argument and `R2` is a statically visible constant 0; modified context
 arguments or other ancestor levels remain unsupported and must return

@@ -224,6 +224,7 @@ def build_capabilities() -> dict[str, object]:
                     "ktime_get_ns symbolic-scalar equivalence",
                     "modern ktime helper symbolic-scalar equivalence",
                     "jiffies64 symbolic-scalar equivalence",
+                    "get_retval cgroup symbolic-scalar equivalence",
                     "read-only scalar helper equivalence",
                     "get_netns_cookie original-ctx symbolic-scalar equivalence",
                     "get_hash_recalc original-skb-ctx symbolic-scalar equivalence",
@@ -290,6 +291,7 @@ def build_capabilities() -> dict[str, object]:
                     "unsupported get_stackid ctx, map, or flags outside the modeled subset",
                     "unsupported csum_diff sizes outside static 0/4-byte modeled-memory buffers",
                     "unsupported helpers such as trace_printk",
+                    "unsupported set_retval side-effect helper",
                 ],
             },
         },
@@ -474,6 +476,10 @@ def build_capabilities() -> dict[str, object]:
                 "status": "modeled",
                 "notes": "symbolic 64-bit scalar return shared across old/new programs by call sequence; no monotonic counter ordering model yet",
             },
+            "get_retval": {
+                "status": "modeled-subset",
+                "notes": "symbolic cgroup return value shared across old/new programs by call sequence; exact signed 32-bit range, stability across calls, and set_retval side effects are not modeled",
+            },
         },
         "modeled_maps": {
             "legacy_bpf_map_def": {
@@ -547,6 +553,7 @@ def build_capabilities() -> dict[str, object]:
             "bpf_xdp_get_buff_len arguments other than the original XDP context",
             "xdp_get_buff_len packet-length range and data/data_end relation constraints",
             "bpf_get_func_ip, bpf_get_attach_cookie, and bpf_get_func_arg_cnt arguments other than the original context",
+            "bpf_get_retval exact signed 32-bit range, stability across repeated calls, and bpf_set_retval side effects",
             "bpf_get_current_ancestor_cgroup_id levels other than 0",
             "task pointer lifetime, type, and dereference constraints for get_current_task and get_current_task_btf",
             "bpf_get_current_comm dynamic sizes or static sizes outside 1..16 bytes",

@@ -304,6 +304,7 @@ string inst::func_to_str(int func_id) {
       MAPPER(get_attach_cookie)
       MAPPER(get_branch_snapshot)
       MAPPER(get_func_arg_cnt)
+      MAPPER(get_retval)
       MAPPER(xdp_get_buff_len)
       MAPPER(xdp_load_bytes)
       MAPPER(xdp_store_bytes)
@@ -1164,6 +1165,7 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_get_func_ip: regs = {1}; return;
         case BPF_FUNC_get_attach_cookie: regs = {1}; return;
         case BPF_FUNC_get_func_arg_cnt: regs = {1}; return;
+        case BPF_FUNC_get_retval: return;
         case BPF_FUNC_xdp_get_buff_len: regs = {1}; return;
         case BPF_FUNC_xdp_load_bytes: regs = {1, 2, 3, 4}; return;
         case BPF_FUNC_xdp_store_bytes: regs = {1, 2, 3, 4}; return;

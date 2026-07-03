@@ -38,6 +38,7 @@ from ebpf_fixtures import (
     attach_cookie_mask,
     func_ip_mask,
     get_func_arg_cnt_mask,
+    get_retval_mask,
     get_branch_snapshot_first_byte_mask,
     read_branch_records_first_byte_mask,
     get_stack_first_byte_mask,
@@ -80,6 +81,7 @@ from ebpf_fixtures import (
     ktime_mask,
     ktime_tai_mask,
     smp_processor_id_mask,
+    set_retval_call,
     trace_printk,
 )
 
@@ -187,6 +189,9 @@ def main(argv: list[str]) -> int:
         ktime_b = tmp_path / "ktime-b.ins"
         jiffies_a = tmp_path / "jiffies-a.ins"
         jiffies_b = tmp_path / "jiffies-b.ins"
+        retval_a = tmp_path / "retval-a.ins"
+        retval_b = tmp_path / "retval-b.ins"
+        set_retval_unsupported = tmp_path / "set-retval-unsupported.ins"
         ktime_boot_a = tmp_path / "ktime-boot-a.ins"
         ktime_boot_b = tmp_path / "ktime-boot-b.ins"
         ktime_coarse_a = tmp_path / "ktime-coarse-a.ins"
@@ -502,6 +507,9 @@ def main(argv: list[str]) -> int:
         ktime_b.write_bytes(ktime_mask(7))
         jiffies_a.write_bytes(jiffies64_mask(3))
         jiffies_b.write_bytes(jiffies64_mask(3))
+        retval_a.write_bytes(get_retval_mask(7))
+        retval_b.write_bytes(get_retval_mask(7))
+        set_retval_unsupported.write_bytes(set_retval_call(1))
         ktime_boot_a.write_bytes(ktime_boot_mask(7))
         ktime_boot_b.write_bytes(ktime_boot_mask(7))
         ktime_coarse_a.write_bytes(ktime_coarse_mask(7))
@@ -866,6 +874,10 @@ def main(argv: list[str]) -> int:
         assert code == 0, (code, payload, stderr)
         assert payload["result"] == "PASS", payload
 
+        code, payload, stderr = run_case(tool, retval_a, retval_b, maps, desc)
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
         for old_path, new_path in [
             (smp_a, smp_b),
             (pid_tgid_a, pid_tgid_b),
@@ -894,6 +906,7 @@ def main(argv: list[str]) -> int:
             (func_arg_cnt_a, func_arg_cnt_b),
             (attach_cookie_a, attach_cookie_b),
             (ancestor_cgroup_a, ancestor_cgroup_b),
+            (retval_a, retval_b),
             (ktime_boot_a, ktime_boot_b),
             (ktime_coarse_a, ktime_coarse_b),
             (ktime_tai_a, ktime_tai_b),
@@ -910,8 +923,19 @@ def main(argv: list[str]) -> int:
         assert code == 1, (code, payload, stderr)
         assert payload["result"] == "FAIL", payload
 
+        code, payload, stderr = run_case(tool, ret0, retval_a, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
         code, payload, stderr = run_case(
             tool, unsupported_helper, unsupported_helper, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported helper id" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, set_retval_unsupported, set_retval_unsupported, maps, desc
         )
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload

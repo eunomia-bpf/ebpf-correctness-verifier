@@ -335,6 +335,7 @@ static inline bool bpf_helper_returns_symbolic_u64(int func_id) {
          func_id == BPF_FUNC_get_current_task ||
          func_id == BPF_FUNC_get_current_task_btf ||
          func_id == BPF_FUNC_get_current_cgroup_id ||
+         func_id == BPF_FUNC_get_retval ||
          func_id == BPF_FUNC_jiffies64;
 }
 

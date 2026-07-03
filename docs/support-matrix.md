@@ -88,6 +88,7 @@ extraction rather than silently modeled as ordinary maps.
 | `get_attach_cookie` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_func_arg_cnt` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `get_current_ancestor_cgroup_id` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_retval` | Modeled subset | raw smoke, cgroup real-app corpus |
 | `jiffies64` | Modeled as symbolic scalar | raw smoke |
 | all other helpers | Unknown | must be added with semantics and tests before returning `PASS` |
 
@@ -104,6 +105,9 @@ dereference constraints remain outside the modeled slice.
 `get_func_arg_cnt` are modeled only when the helper receives the original
 program context argument; modified or otherwise untracked context arguments
 remain unsupported and return `UNKNOWN`.
+`get_retval` is modeled as a symbolic cgroup return value shared across old and
+new programs by call sequence. The exact signed 32-bit range, stability across
+multiple calls, and `set_retval` side effects remain outside the modeled slice.
 `xdp_get_buff_len` currently returns an unconstrained symbolic 64-bit scalar
 and does not encode packet-length or `data`/`data_end` relations.
 `skb_ancestor_cgroup_id` additionally requires a statically visible

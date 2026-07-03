@@ -1727,6 +1727,9 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result["modeled_helpers"]["get_numa_node_id"]["status"], "modeled")
         self.assertEqual(result["modeled_helpers"]["jiffies64"]["status"], "modeled")
         self.assertEqual(
+            result["modeled_helpers"]["get_retval"]["status"], "modeled-subset"
+        )
+        self.assertEqual(
             result["modeled_maps"]["legacy_bpf_map_def"]["map_types"],
             [
                 "BPF_MAP_TYPE_HASH",
@@ -1868,6 +1871,10 @@ class CliTests(unittest.TestCase):
             result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
         )
         self.assertIn(
+            "unsupported set_retval side-effect helper",
+            result["equivalence_backends"]["smt"]["tested_conservative_unknown_cases"],
+        )
+        self.assertIn(
             "BTF map forms beyond libbpf __uint/__type metadata", result["known_gaps"]
         )
         self.assertIn(
@@ -1956,6 +1963,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "get_func_arg_cnt original-ctx symbolic-scalar equivalence",
+            result["equivalence_backends"]["smt"]["tested_positive_cases"],
+        )
+        self.assertIn(
+            "get_retval cgroup symbolic-scalar equivalence",
             result["equivalence_backends"]["smt"]["tested_positive_cases"],
         )
         self.assertIn(
@@ -2101,6 +2112,10 @@ class CliTests(unittest.TestCase):
         )
         self.assertIn(
             "bpf_get_func_ip, bpf_get_attach_cookie, and bpf_get_func_arg_cnt arguments other than the original context",
+            result["known_gaps"],
+        )
+        self.assertIn(
+            "bpf_get_retval exact signed 32-bit range, stability across repeated calls, and bpf_set_retval side effects",
             result["known_gaps"],
         )
         self.assertIn(

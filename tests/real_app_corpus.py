@@ -333,6 +333,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="cgroup_get_retval_equivalent",
+        old_source="cgroup_get_retval_old.c",
+        new_source="cgroup_get_retval_new.c",
+        expected="PASS",
+        section="cgroup_skb/ingress",
+    ),
+    CorpusCase(
         name="xdp_trace_printk_unsupported_is_unknown",
         old_source="xdp_trace_printk_unsupported.c",
         new_source="xdp_trace_printk_unsupported.c",

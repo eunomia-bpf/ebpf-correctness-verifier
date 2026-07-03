@@ -43,7 +43,8 @@ runs CTest. CTest covers:
   lookup, `get_current_task`, `get_current_task_btf`,
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
   `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, `get_attach_cookie`,
-  and `get_func_arg_cnt` original-context lookups,
+  and `get_func_arg_cnt` original-context lookups, `get_retval` cgroup
+  return-value reads,
   `skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
   `skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet
   copies, `xdp_store_bytes` bounded packet writes,
@@ -116,6 +117,7 @@ invocations, and emits:
 - `xdp_get_buff_len` original-XDP-context symbolic scalar equivalence;
 - `get_func_ip`, `get_attach_cookie`, and `get_func_arg_cnt`
   original-context symbolic scalar equivalence;
+- `get_retval` cgroup symbolic scalar equivalence;
 - `get_current_task` symbolic pointer equivalence;
 - `get_current_task_btf` symbolic pointer equivalence;
 - `get_current_ancestor_cgroup_id` level-0 symbolic scalar equivalence;
@@ -192,6 +194,8 @@ The current test suite does not prove support for:
   constraints;
 - `bpf_get_func_ip`, `bpf_get_attach_cookie`, and `bpf_get_func_arg_cnt`
   arguments other than the original context;
+- `bpf_get_retval` exact signed 32-bit range, stability across repeated calls,
+  and `bpf_set_retval` side effects;
 - `bpf_get_current_ancestor_cgroup_id` levels other than 0;
 - task pointer lifetime, type, BTF task type, and dereference constraints for
   `get_current_task` and `get_current_task_btf`;

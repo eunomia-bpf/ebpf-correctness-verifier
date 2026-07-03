@@ -75,6 +75,8 @@ BPF_FUNC_GET_FUNC_IP = 173
 BPF_FUNC_GET_ATTACH_COOKIE = 174
 BPF_FUNC_GET_BRANCH_SNAPSHOT = 176
 BPF_FUNC_GET_FUNC_ARG_CNT = 185
+BPF_FUNC_GET_RETVAL = 186
+BPF_FUNC_SET_RETVAL = 187
 BPF_FUNC_XDP_GET_BUFF_LEN = 188
 BPF_FUNC_XDP_LOAD_BYTES = 189
 BPF_FUNC_XDP_STORE_BYTES = 190
@@ -826,6 +828,20 @@ def attach_cookie_mask(mask: int, original_ctx: bool = True) -> bytes:
 
 def get_func_arg_cnt_mask(mask: int, original_ctx: bool = True) -> bytes:
     return ctx_helper_mask(BPF_FUNC_GET_FUNC_ARG_CNT, mask, original_ctx)
+
+
+def get_retval_mask(mask: int) -> bytes:
+    return scalar_helper_mask(BPF_FUNC_GET_RETVAL, mask)
+
+
+def set_retval_call(retval: int = 1) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=retval),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_SET_RETVAL),
+            raw_insn(BPF_EXIT),
+        ]
+    )
 
 
 def current_ancestor_cgroup_id_mask(mask: int, level: int = 0) -> bytes:
