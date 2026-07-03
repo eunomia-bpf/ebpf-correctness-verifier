@@ -44,7 +44,8 @@ runs CTest. CTest covers:
   `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
   `get_socket_uid`, `xdp_get_buff_len`, `get_func_ip`, and
   `get_attach_cookie` original-context lookups,
-  `skb_load_bytes` bounded packet copies,
+  `skb_load_bytes` bounded packet copies, `skb_store_bytes` bounded packet
+  writes,
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
   bounded `probe_read` copies, bounded `probe_read_str` symbolic writes,
@@ -100,6 +101,7 @@ invocations, and emits:
 - `get_netns_cookie` original-context symbolic scalar equivalence;
 - `get_hash_recalc` original-skb-context symbolic scalar equivalence;
 - `skb_load_bytes` original-skb-context bounded packet-copy equivalence;
+- `skb_store_bytes` original-skb-context bounded packet-write equivalence;
 - TC/skb metadata helper original-skb-context symbolic scalar equivalence;
 - `skb_ancestor_cgroup_id` original-skb-context level-0 symbolic scalar
   equivalence;
@@ -132,17 +134,21 @@ The current test suite does not prove support for:
 - kernel verifier load gate;
 - `BPF_PROG_RUN` differential execution;
 - helper side effects beyond map writes, `get_current_comm`, bounded
-  `probe_read` copies, `skb_load_bytes` packet copies, and bounded
-  `probe_read_str` symbolic writes;
+  `probe_read` copies, `skb_load_bytes` packet copies, `skb_store_bytes`
+  packet writes, and bounded `probe_read_str` symbolic writes;
 - helper coverage beyond map lookup/update/delete, bounded
-  `probe_read`/`probe_read_str` copies, `skb_load_bytes` packet copies, and
-  symbolic scalar helpers;
+  `probe_read`/`probe_read_str` copies, `skb_load_bytes` packet copies,
+  `skb_store_bytes` packet writes, and symbolic scalar helpers;
 - helper-specific monotonic, range, and stability constraints for symbolic
   scalar helpers;
 - `bpf_get_netns_cookie` arguments other than the original context;
 - `bpf_get_hash_recalc` arguments other than the original skb context;
 - `bpf_skb_load_bytes` modified skb contexts, dynamic offsets or lengths,
   lengths outside 1..16 bytes, and out-of-modeled-packet ranges;
+- `bpf_skb_store_bytes` modified skb contexts, dynamic offsets or lengths,
+  lengths outside 1..16 bytes, nonzero flags, out-of-modeled-packet ranges,
+  source pointers outside modeled memory, and skb metadata/checksum side
+  effects;
 - TC/skb metadata helper arguments other than the original skb context;
 - `bpf_skb_ancestor_cgroup_id` arguments other than the original skb context
   or ancestor levels other than 0;

@@ -33,6 +33,8 @@ from ebpf_fixtures import (
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
+    skb_store_bytes_return_constant,
+    skb_store_bytes_then_load_mask,
     skb_ancestor_cgroup_id_mask,
     skb_cgroup_classid_mask,
     skb_cgroup_id_mask,
@@ -272,6 +274,17 @@ def main(argv: list[str]) -> int:
         skb_load_bytes_bad_ctx = tmp_path / "skb-load-bytes-bad-ctx.ins"
         skb_load_bytes_bad_size = tmp_path / "skb-load-bytes-bad-size.ins"
         skb_load_bytes_bad_offset = tmp_path / "skb-load-bytes-bad-offset.ins"
+        skb_store_bytes_a = tmp_path / "skb-store-bytes-a.ins"
+        skb_store_bytes_b = tmp_path / "skb-store-bytes-b.ins"
+        skb_store_bytes_diff = tmp_path / "skb-store-bytes-diff.ins"
+        skb_store_bytes_side_effect_a = tmp_path / "skb-store-bytes-side-effect-a.ins"
+        skb_store_bytes_side_effect_diff = (
+            tmp_path / "skb-store-bytes-side-effect-diff.ins"
+        )
+        skb_store_bytes_bad_ctx = tmp_path / "skb-store-bytes-bad-ctx.ins"
+        skb_store_bytes_bad_size = tmp_path / "skb-store-bytes-bad-size.ins"
+        skb_store_bytes_bad_offset = tmp_path / "skb-store-bytes-bad-offset.ins"
+        skb_store_bytes_bad_flags = tmp_path / "skb-store-bytes-bad-flags.ins"
 
         ret0.write_bytes(return_constant(0))
         ret0_copy.write_bytes(return_constant(0))
@@ -330,6 +343,29 @@ def main(argv: list[str]) -> int:
         skb_load_bytes_bad_size.write_bytes(skb_load_bytes_first_byte_mask(7, size=32))
         skb_load_bytes_bad_offset.write_bytes(
             skb_load_bytes_first_byte_mask(7, offset=16, size=1)
+        )
+        skb_store_bytes_a.write_bytes(skb_store_bytes_then_load_mask(7, store_value=0x11))
+        skb_store_bytes_b.write_bytes(skb_store_bytes_then_load_mask(7, store_value=0x11))
+        skb_store_bytes_diff.write_bytes(
+            skb_store_bytes_then_load_mask(7, store_value=0x12)
+        )
+        skb_store_bytes_side_effect_a.write_bytes(
+            skb_store_bytes_return_constant(store_value=0x11)
+        )
+        skb_store_bytes_side_effect_diff.write_bytes(
+            skb_store_bytes_return_constant(store_value=0x12)
+        )
+        skb_store_bytes_bad_ctx.write_bytes(
+            skb_store_bytes_then_load_mask(7, original_ctx=False)
+        )
+        skb_store_bytes_bad_size.write_bytes(
+            skb_store_bytes_then_load_mask(7, size=32)
+        )
+        skb_store_bytes_bad_offset.write_bytes(
+            skb_store_bytes_then_load_mask(7, offset=16, size=1)
+        )
+        skb_store_bytes_bad_flags.write_bytes(
+            skb_store_bytes_then_load_mask(7, flags=1)
         )
         prandom_a.write_bytes(prandom_mask(7))
         prandom_b.write_bytes(prandom_mask(7))
@@ -703,6 +739,44 @@ def main(argv: list[str]) -> int:
             assert (
                 "unsupported bpf_skb_load_bytes" in payload["reason"]
                 or "unsupported BPF_FUNC_skb_load_bytes" in payload["reason"]
+            ), payload
+
+        code, payload, stderr = run_case(
+            tool, skb_store_bytes_a, skb_store_bytes_b, maps, skb_desc
+        )
+        assert code == 0, (code, payload, stderr)
+        assert payload["result"] == "PASS", payload
+
+        code, payload, stderr = run_case(
+            tool, skb_store_bytes_a, skb_store_bytes_diff, maps, skb_desc
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        code, payload, stderr = run_case(
+            tool,
+            skb_store_bytes_side_effect_a,
+            skb_store_bytes_side_effect_diff,
+            maps,
+            skb_desc,
+        )
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_skb_store_bytes in [
+            skb_store_bytes_bad_ctx,
+            skb_store_bytes_bad_size,
+            skb_store_bytes_bad_offset,
+            skb_store_bytes_bad_flags,
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_skb_store_bytes, bad_skb_store_bytes, maps, skb_desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert (
+                "unsupported bpf_skb_store_bytes" in payload["reason"]
+                or "unsupported BPF_FUNC_skb_store_bytes" in payload["reason"]
             ), payload
 
     return 0

@@ -33,6 +33,7 @@ BPF_FUNC_KTIME_GET_NS = 5
 BPF_FUNC_TRACE_PRINTK = 6
 BPF_FUNC_GET_PRANDOM_U32 = 7
 BPF_FUNC_GET_SMP_PROCESSOR_ID = 8
+BPF_FUNC_SKB_STORE_BYTES = 9
 BPF_FUNC_GET_CURRENT_PID_TGID = 14
 BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
@@ -363,6 +364,68 @@ def skb_load_bytes_first_byte_mask(
             raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_LOAD_BYTES),
             raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def skb_store_bytes_then_load_mask(
+    mask: int,
+    store_value: int = 0x11,
+    offset: int = 0,
+    size: int = 1,
+    flags: int = 0,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=store_value),
+            raw_insn(BPF_STX_MEM_B, dst=10, src=0, off=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_ALU64_MOV_K, dst=5, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_STORE_BYTES),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=1),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_LOAD_BYTES),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def skb_store_bytes_return_constant(
+    store_value: int = 0x11,
+    ret: int = 0,
+    offset: int = 0,
+    size: int = 1,
+    flags: int = 0,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=store_value),
+            raw_insn(BPF_STX_MEM_B, dst=10, src=0, off=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=offset),
+            raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-1),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=size),
+            raw_insn(BPF_ALU64_MOV_K, dst=5, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_SKB_STORE_BYTES),
+            raw_insn(BPF_ALU64_MOV_K, dst=0, imm=ret),
             raw_insn(BPF_EXIT),
         ]
     )

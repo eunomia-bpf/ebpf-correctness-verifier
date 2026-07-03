@@ -2002,6 +2002,12 @@ void get_cmp_lists_win(vector<int64_t>& val_list1, vector<int64_t>& val_list2,
     val_list1.push_back(output1.pkt[i]);
     val_list2.push_back(output2.pkt[i]);
   }
+  // update skb payload
+  for (int i = 0; i < mem_t::_layout._skb_max_sz; i++) {
+    if (output1.skb[i] == output2.skb[i]) continue;
+    val_list1.push_back(output1.skb[i]);
+    val_list2.push_back(output2.skb[i]);
+  }
   // update pkt_ptrs if PGM_INPUT_pkt_ptrs
   int pgm_input_type = mem_t::get_pgm_input_type();
   if (pgm_input_type == PGM_INPUT_pkt_ptrs) {
@@ -2026,7 +2032,7 @@ void get_cmp_lists_win(vector<int64_t>& val_list1, vector<int64_t>& val_list2,
   }
 }
 
-// val_list: [reg, #different keys, map0[k0], map0[k1], ...., map1[k0'], ...., pkt]
+// val_list: [reg, #different keys, map0[k0], map0[k1], ...., map1[k0'], ...., pkt, skb]
 void get_cmp_lists(vector<int64_t>& val_list1, vector<int64_t>& val_list2,
                    inout_t& output1, inout_t& output2) {
   if (smt_var::is_win) {
@@ -2044,9 +2050,11 @@ void get_cmp_lists(vector<int64_t>& val_list1, vector<int64_t>& val_list2,
   }
   val_list1.push_back(diff_count1 + diff_count2);
   val_list2.push_back(0);
-  // add pkt into lists
+  // add pkt and skb payload into lists
   for (int i = 0; i < mem_t::_layout._pkt_sz; i++) val_list1.push_back(output1.pkt[i]);
   for (int i = 0; i < mem_t::_layout._pkt_sz; i++) val_list2.push_back(output2.pkt[i]);
+  for (int i = 0; i < mem_t::_layout._skb_max_sz; i++) val_list1.push_back(output1.skb[i]);
+  for (int i = 0; i < mem_t::_layout._skb_max_sz; i++) val_list2.push_back(output2.skb[i]);
 
   int prog_exit_type_max_diff = mem_t::prog_array_map_max_entries();
   if (prog_exit_type_max_diff == 0) {

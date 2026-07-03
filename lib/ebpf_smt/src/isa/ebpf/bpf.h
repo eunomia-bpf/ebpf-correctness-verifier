@@ -379,6 +379,10 @@ static inline bool bpf_helper_is_skb_load_bytes(int func_id) {
   return func_id == BPF_FUNC_skb_load_bytes;
 }
 
+static inline bool bpf_helper_is_skb_store_bytes(int func_id) {
+  return func_id == BPF_FUNC_skb_store_bytes;
+}
+
 static inline unsigned int bpf_helper_symbolic_u32_slots(int func_id) {
   if (func_id == BPF_FUNC_get_current_comm) {
     return 4;

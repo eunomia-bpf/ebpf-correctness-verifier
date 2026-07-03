@@ -140,6 +140,9 @@ The current modeled helper set is:
   into modeled destination memory;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
   packet offsets, and statically visible 1..16-byte in-packet copies;
+- `bpf_skb_store_bytes` for original skb context arguments, statically visible
+  packet offsets, statically visible 1..16-byte in-packet writes from modeled
+  source memory, and flags 0;
 - `bpf_get_numa_node_id`;
 - `bpf_get_current_cgroup_id`;
 - `bpf_get_cgroup_classid` for original skb context arguments;
@@ -224,6 +227,16 @@ copied range to fit within the modeled packet size. The SMT model copies bytes
 from the packet input into the `R3` destination buffer and returns 0. Modified
 skb contexts, dynamic offsets or lengths, larger copies, and ranges outside the
 modeled packet remain unsupported and must return `UNKNOWN`.
+
+`bpf_skb_store_bytes` is modeled as a success-only packet write helper for the
+original skb context argument. The raw loader requires `R2` packet offset, `R4`
+length, and `R5` flags to be statically visible, the length to be 1..16 bytes,
+flags to be 0, and the written range to fit within the modeled packet size. The
+SMT model copies bytes from the modeled `R3` source pointer into the skb
+payload and returns 0. Modified skb contexts, dynamic offsets or lengths,
+nonzero flags, larger writes, source pointers outside modeled memory, ranges
+outside the modeled packet, and checksum/hash metadata side effects remain
+unsupported and must return `UNKNOWN`.
 
 Calls to helpers outside the modeled set must return `UNKNOWN`. They must not be
 treated as no-ops or unconstrained success.
