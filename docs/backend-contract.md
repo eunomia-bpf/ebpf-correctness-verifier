@@ -140,6 +140,8 @@ The current modeled helper set is:
 - `bpf_probe_read_str`, `bpf_probe_read_user_str`, and
   `bpf_probe_read_kernel_str` for statically visible 1..16-byte symbolic writes
   into modeled destination memory;
+- `bpf_get_stack` for original context arguments, flags 0, and statically
+  visible 1..16-byte symbolic writes into modeled destination memory;
 - `bpf_skb_load_bytes` for original skb context arguments, statically visible
   packet offsets, and statically visible 1..16-byte in-packet copies;
 - `bpf_skb_load_bytes_relative` for original skb context arguments,
@@ -235,6 +237,17 @@ and returns a shared symbolic signed 64-bit value. It intentionally does not
 yet encode source string bytes, NUL termination, or the exact relation between
 return length, error values, and written bytes. Dynamic sizes and static sizes
 outside 1..16 remain unsupported and must return `UNKNOWN`.
+
+`bpf_get_stack` is modeled for the original context argument, flags 0, and
+statically visible destination sizes from 1 through 16. The raw loader requires
+`R1` to be the original context, `R3` to be a constant in that size range, and
+`R4` to be constant 0. The SMT model writes that many symbolic bytes, shared
+across old and new programs by call sequence, into the `R2` destination buffer
+and returns a shared symbolic signed 64-bit value. It intentionally does not
+yet encode stack bytes, nonzero flags, or the exact relation between return
+length, error values, and written bytes. Modified contexts, dynamic sizes,
+static sizes outside 1..16, and nonzero flags remain unsupported and must
+return `UNKNOWN`.
 
 `bpf_skb_load_bytes` is modeled as a success-only packet copy helper for the
 original skb context argument. The raw loader requires `R2` packet offset and

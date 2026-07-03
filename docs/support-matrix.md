@@ -60,6 +60,7 @@ extraction rather than silently modeled as ordinary maps.
 | `probe_read`, `probe_read_user`, `probe_read_kernel` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `copy_from_user` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `probe_read_str`, `probe_read_user_str`, `probe_read_kernel_str` | Modeled subset | raw smoke, tracepoint real-app corpus |
+| `get_stack` | Modeled subset | raw smoke, tracepoint real-app corpus |
 | `skb_load_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_load_bytes_relative` | Modeled subset | raw smoke, TC classifier real-app corpus |
 | `skb_store_bytes` | Modeled subset | raw smoke, TC classifier real-app corpus |
@@ -118,6 +119,11 @@ and user pointers outside modeled memory remain unsupported and return
 modeled for statically visible 1..16-byte destination buffers as symbolic
 writes with a symbolic signed 64-bit return shared across old and new programs
 by call sequence. Source string contents, NUL termination, and the exact
+return-length/error relation remain outside the modeled slice.
+`get_stack` is modeled for original context arguments, flags 0, and statically
+visible 1..16-byte destination buffers as symbolic writes with a symbolic
+signed 64-bit return shared across old and new programs by call sequence.
+Exact stack bytes, nonzero flags, modified context arguments, and the exact
 return-length/error relation remain outside the modeled slice.
 `skb_load_bytes` is modeled for original skb context arguments with statically
 visible packet offsets and 1..16-byte lengths that stay within the modeled

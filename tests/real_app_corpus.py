@@ -264,6 +264,13 @@ CASES = [
         section="tracepoint/syscalls/sys_enter_execve",
     ),
     CorpusCase(
+        name="tp_get_stack_equivalent",
+        old_source="tp_get_stack_old.c",
+        new_source="tp_get_stack_new.c",
+        expected="PASS",
+        section="tracepoint/syscalls/sys_enter_execve",
+    ),
+    CorpusCase(
         name="tp_current_task_equivalent",
         old_source="tp_current_task_old.c",
         new_source="tp_current_task_new.c",

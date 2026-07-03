@@ -50,8 +50,8 @@ runs CTest. CTest covers:
   `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
   lookups, `get_current_comm`,
   bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
-  symbolic writes, concrete counterexamples, and unsupported-helper or unsupported-map
-  `UNKNOWN`.
+  and `get_stack` symbolic writes, concrete counterexamples, and
+  unsupported-helper or unsupported-map `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
 release used by CI.
@@ -124,6 +124,7 @@ invocations, and emits:
 - `copy_from_user` modeled-memory copy equivalence;
 - `probe_read_str`, `probe_read_user_str`, and `probe_read_kernel_str`
   bounded symbolic string-copy equivalence;
+- `get_stack` original-context bounded symbolic stack-copy equivalence;
 - unsupported helper and map-type conservatism.
 
 ## Known Gaps
@@ -142,10 +143,10 @@ The current test suite does not prove support for:
 - helper side effects beyond map writes, `get_current_comm`, bounded
   `probe_read`/`copy_from_user` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
-  `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded `probe_read_str`
-  symbolic writes;
+  `skb_store_bytes`/`xdp_store_bytes` packet writes, and bounded
+  `probe_read_str`/`get_stack` symbolic writes;
 - helper coverage beyond map lookup/update/delete, bounded
-  `probe_read`/`copy_from_user`/`probe_read_str` copies,
+  `probe_read`/`copy_from_user`/`probe_read_str`/`get_stack` copies,
   `skb_load_bytes`/`skb_load_bytes_relative`/`xdp_load_bytes` packet copies,
   `skb_store_bytes`/`xdp_store_bytes` packet writes, and symbolic scalar
   helpers;
@@ -187,6 +188,9 @@ The current test suite does not prove support for:
   modeled memory;
 - `bpf_probe_read_str` source bytes, NUL-termination, exact return length/error
   coupling, and sizes outside 1..16 bytes;
+- `bpf_get_stack` arguments other than the original context, flags other than
+  0, stack bytes, exact return length/error coupling, and sizes outside 1..16
+  bytes;
 - exact array update errno values;
 - mutable global equivalence;
 - ringbuf/perf-event output sinks;

@@ -35,6 +35,7 @@ from ebpf_fixtures import (
     current_uid_gid_mask,
     attach_cookie_mask,
     func_ip_mask,
+    get_stack_first_byte_mask,
     hash_recalc_mask,
     route_realm_mask,
     skb_load_bytes_first_byte_mask,
@@ -200,6 +201,11 @@ def main(argv: list[str]) -> int:
         comm_small_a = tmp_path / "comm-small-a.ins"
         comm_small_b = tmp_path / "comm-small-b.ins"
         comm_bad_size = tmp_path / "comm-bad-size.ins"
+        get_stack_a = tmp_path / "get-stack-a.ins"
+        get_stack_b = tmp_path / "get-stack-b.ins"
+        get_stack_bad_ctx = tmp_path / "get-stack-bad-ctx.ins"
+        get_stack_bad_size = tmp_path / "get-stack-bad-size.ins"
+        get_stack_bad_flags = tmp_path / "get-stack-bad-flags.ins"
         copy_from_user_copy = tmp_path / "copy-from-user-copy.ins"
         copy_from_user_bad_size = tmp_path / "copy-from-user-bad-size.ins"
         probe_read_variants = [
@@ -484,6 +490,13 @@ def main(argv: list[str]) -> int:
         comm_small_a.write_bytes(current_comm_first_byte_mask(7, size=8))
         comm_small_b.write_bytes(current_comm_first_byte_mask(7, size=8))
         comm_bad_size.write_bytes(current_comm_first_byte_mask(7, size=0))
+        get_stack_a.write_bytes(get_stack_first_byte_mask(7))
+        get_stack_b.write_bytes(get_stack_first_byte_mask(7))
+        get_stack_bad_ctx.write_bytes(
+            get_stack_first_byte_mask(7, original_ctx=False)
+        )
+        get_stack_bad_size.write_bytes(get_stack_first_byte_mask(7, size=32))
+        get_stack_bad_flags.write_bytes(get_stack_first_byte_mask(7, flags=1))
         for copy_path, bad_size_path, helper_id in probe_read_variants:
             copy_path.write_bytes(probe_read_stack_u32(0x11, helper_id=helper_id))
             bad_size_path.write_bytes(
@@ -702,6 +715,7 @@ def main(argv: list[str]) -> int:
             (task_btf_a, task_btf_b),
             (comm_a, comm_b),
             (comm_small_a, comm_small_b),
+            (get_stack_a, get_stack_b),
             *[(copy_path, copy_path) for copy_path, _, _ in probe_read_str_variants],
             (numa_a, numa_b),
             (cgroup_a, cgroup_b),
@@ -808,6 +822,22 @@ def main(argv: list[str]) -> int:
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload
         assert "unsupported bpf_get_current_comm size" in payload["reason"], payload
+
+        code, payload, stderr = run_case(tool, get_stack_a, ret1, maps, desc)
+        assert code == 1, (code, payload, stderr)
+        assert payload["result"] == "FAIL", payload
+
+        for bad_get_stack, expected_reason in [
+            (get_stack_bad_ctx, "unsupported BPF_FUNC_get_stack ctx"),
+            (get_stack_bad_size, "unsupported bpf_get_stack size"),
+            (get_stack_bad_flags, "unsupported bpf_get_stack flags"),
+        ]:
+            code, payload, stderr = run_case(
+                tool, bad_get_stack, bad_get_stack, maps, desc
+            )
+            assert code == 2, (code, payload, stderr)
+            assert payload["result"] == "UNKNOWN", payload
+            assert expected_reason in payload["reason"], payload
 
         for copy_path, bad_size_path, _helper_id in probe_read_variants:
             code, payload, stderr = run_case(tool, copy_path, ret1, maps, desc)

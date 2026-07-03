@@ -50,6 +50,7 @@ BPF_FUNC_GET_NUMA_NODE_ID = 42
 BPF_FUNC_PROBE_READ_STR = 45
 BPF_FUNC_GET_SOCKET_COOKIE = 46
 BPF_FUNC_GET_SOCKET_UID = 47
+BPF_FUNC_GET_STACK = 67
 BPF_FUNC_SKB_LOAD_BYTES_RELATIVE = 68
 BPF_FUNC_SKB_CGROUP_ID = 79
 BPF_FUNC_GET_CURRENT_CGROUP_ID = 80
@@ -396,6 +397,30 @@ def probe_read_str_first_byte_mask(
             raw_insn(BPF_ALU64_MOV_X, dst=3, src=10),
             raw_insn(BPF_ALU64_ADD_K, dst=3, imm=-32),
             raw_insn(BPF_CALL, imm=helper_id),
+            raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
+            raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
+            raw_insn(BPF_EXIT),
+        ]
+    )
+
+
+def get_stack_first_byte_mask(
+    mask: int,
+    size: int = 8,
+    flags: int = 0,
+    original_ctx: bool = True,
+) -> bytes:
+    prefix = b""
+    if not original_ctx:
+        prefix = raw_insn(BPF_ALU64_MOV_K, dst=1, imm=0)
+    return b"".join(
+        [
+            prefix,
+            raw_insn(BPF_ALU64_MOV_X, dst=2, src=10),
+            raw_insn(BPF_ALU64_ADD_K, dst=2, imm=-16),
+            raw_insn(BPF_ALU64_MOV_K, dst=3, imm=size),
+            raw_insn(BPF_ALU64_MOV_K, dst=4, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_GET_STACK),
             raw_insn(BPF_LDX_MEM_B, dst=0, src=10, off=-16),
             raw_insn(BPF_ALU64_AND_K, dst=0, imm=mask),
             raw_insn(BPF_EXIT),

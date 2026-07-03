@@ -56,7 +56,7 @@ helpers, `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
 `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0 lookups,
 `get_current_comm` static 1..16-byte buffer writes, bounded `probe_read`,
 `probe_read_user`, `probe_read_kernel`, and `copy_from_user` copies over
-modeled memory, bounded `probe_read_str` symbolic writes, concrete
+modeled memory, bounded `probe_read_str` and `get_stack` symbolic writes, concrete
 counterexamples, and conservative `UNKNOWN` for unsupported helpers or map
 types such as `trace_printk` and queue maps.
 
