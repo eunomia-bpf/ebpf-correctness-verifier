@@ -21,13 +21,12 @@ and deployment policy checks are expected to run outside this repository.
 
 ## Quick Start
 
-Install the CLI in a local virtual environment:
+Build the C++ CLI and SMT backend:
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install -e .
-ebpf-tv --help
+cmake -S . -B build
+cmake --build build --target ebpf-tv smt_ebpf_equiv -j
+build/ebpf-tv --help
 ```
 
 Run the default local test suite:
@@ -39,19 +38,19 @@ make test
 Inspect the supported dependency and backend slice:
 
 ```bash
-ebpf-tv capabilities
+build/ebpf-tv capabilities
 ```
 
 Check two object files with the conservative identity mode:
 
 ```bash
-ebpf-tv check old.bpf.o new.bpf.o --section xdp
+build/ebpf-tv check old.bpf.o new.bpf.o --section xdp
 ```
 
 Enable the SMT/Z3 equivalence model for non-identical bytecode:
 
 ```bash
-ebpf-tv check old.bpf.o new.bpf.o \
+build/ebpf-tv check old.bpf.o new.bpf.o \
   --section xdp \
   --equiv-backend smt \
   --smt-equiv build/smt_ebpf_equiv
@@ -64,7 +63,7 @@ The default `identity` backend only accepts byte-identical objects and returns
 Optional project-specific checks can be added after equivalence succeeds:
 
 ```bash
-ebpf-tv check old.bpf.o new.bpf.o \
+build/ebpf-tv check old.bpf.o new.bpf.o \
   --section xdp \
   --equiv-backend smt \
   --smt-equiv build/smt_ebpf_equiv \
@@ -116,22 +115,16 @@ PASS =
 Use `doctor` to check local tool wiring without running a proof:
 
 ```bash
-ebpf-tv doctor --smt-equiv build/smt_ebpf_equiv
+build/ebpf-tv doctor --smt-equiv build/smt_ebpf_equiv
 ```
 
-Build and test the SMT backend:
+Build and test the C++ CLI and SMT backend:
 
 ```bash
+make test-cli
 make test-smt-smoke
 make test-corpus
 make test-example-smt-xdp
-```
-
-Run Python coverage, including CLI subprocess tests:
-
-```bash
-python3 -m pip install -e '.[test]'
-make test-python-coverage
 ```
 
 ## Backend Contract
@@ -160,12 +153,7 @@ sudo apt-get install -y --no-install-recommends \
   cmake \
   g++ \
   libz3-dev \
-  llvm \
-  python3 \
-  python3-pip \
-  python3-setuptools \
-  python3-venv \
-  python3-wheel
+  llvm
 ```
 
 `make test-smt-z3-release` also needs `curl` and `unzip` to download and verify
@@ -173,7 +161,7 @@ the pinned upstream Z3 release used by CI.
 
 ## Status
 
-The repository contains a runnable `ebpf-tv` CLI, a conservative equivalence
+The repository contains a runnable C++ `ebpf-tv` CLI, a conservative equivalence
 contract, a first-party eBPF SMT backend, and unit/ELF-section integration
 tests. It also includes a compiled real-application corpus covering packet
 reads, legacy and BTF map update/lookup/delete paths, legacy and BTF LRU hash

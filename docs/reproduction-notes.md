@@ -4,6 +4,13 @@ These notes describe the current maintained reproduction path.
 
 ## SMT Backend
 
+Build the C++ CLI and backend:
+
+```bash
+cmake -S . -B build
+cmake --build build --target ebpf-tv smt_ebpf_equiv -j
+```
+
 Build and run the backend against the distribution Z3 package:
 
 ```bash
@@ -73,14 +80,3 @@ counterexamples, and
 conservative `UNKNOWN` for unsupported
 helpers or map types such as
 `trace_printk`, `bpf_redirect`, and queue maps.
-
-## Coverage
-
-Install the test extra and run Python CLI coverage:
-
-```bash
-python3 -m pip install -e '.[test]'
-make test-python-coverage
-```
-
-Coverage output is written under `build/python-coverage`.

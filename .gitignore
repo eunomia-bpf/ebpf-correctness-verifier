@@ -3,7 +3,6 @@ target/
 build/
 build-*/
 dist/
-*.egg-info/
 *.o
 *.so
 *.a
@@ -17,8 +16,6 @@ vmlinux.h
 # Local tooling
 .cache/
 .env
-.venv/
-__pycache__/
 
 # Editor files
 .idea/

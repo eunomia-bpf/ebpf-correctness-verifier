@@ -6,37 +6,19 @@ Z3_RELEASE_ARCHIVE := $(Z3_RELEASE_DIR)/z3-$(Z3_RELEASE_VERSION)-$(Z3_RELEASE_PL
 Z3_RELEASE_ROOT := $(Z3_RELEASE_DIR)/z3-$(Z3_RELEASE_VERSION)-$(Z3_RELEASE_PLATFORM)
 Z3_RELEASE_URL := https://github.com/Z3Prover/z3/releases/download/z3-$(Z3_RELEASE_VERSION)/z3-$(Z3_RELEASE_VERSION)-$(Z3_RELEASE_PLATFORM).zip
 
-.PHONY: test test-python test-python-coverage test-package test-smt-smoke test-smt-z3-release test-corpus test-examples test-example-smt-xdp
+.PHONY: test test-cli test-smt-smoke test-smt-z3-release test-corpus test-examples test-example-smt-xdp
 
-test: test-python test-package test-examples test-corpus
+test: test-cli test-examples test-corpus
 
-test-python:
-	PYTHONPATH=src python3 -m unittest discover -s tests
-
-test-python-coverage:
-	rm -rf build/python-coverage .coverage .coverage.*
-	COVERAGE_PROCESS_START="$(abspath .coveragerc)" \
-	  PYTHONPATH=tests/coverage_sitecustomize:src \
-	  python3 -m coverage run --parallel-mode -m unittest discover -s tests
-	python3 -m coverage combine
-	python3 -m coverage html -d build/python-coverage/html
-	python3 -m coverage xml -o build/python-coverage/coverage.xml
-	python3 -m coverage report --fail-under=80
-
-test-package:
-	mkdir -p build
-	rm -rf build/package-smoke-venv
-	python3 -m venv --system-site-packages build/package-smoke-venv
-	build/package-smoke-venv/bin/python -m pip install --no-build-isolation --no-deps .
-	build/package-smoke-venv/bin/ebpf-tv --help >/dev/null
-	build/package-smoke-venv/bin/ebpf-tv check --help >/dev/null
-	build/package-smoke-venv/bin/ebpf-tv doctor --help >/dev/null
-	build/package-smoke-venv/bin/ebpf-tv capabilities >/dev/null
+test-cli:
+	cmake -S . -B build
+	cmake --build build --target ebpf-tv -j
+	ctest --test-dir build --output-on-failure -R '^ebpf_tv_cli_smoke$$'
 
 test-smt-smoke:
 	cmake -S . -B build
-	cmake --build build --target ebpf_smt_inst_codegen_test smt_ebpf_equiv -j
-	ctest --test-dir build --output-on-failure
+	cmake --build build --target ebpf-tv ebpf_smt_inst_codegen_test smt_ebpf_equiv -j
+	ctest --test-dir build --output-on-failure -R '^(ebpf_tv_cli_smoke|ebpf_smt_inst_codegen_test|smt_equiv_smoke|ebpf_tv_smt_cli_integration)$$'
 
 test-corpus: test-smt-smoke
 	ctest --test-dir build --output-on-failure -R ebpf_tv_real_app_corpus
@@ -55,7 +37,7 @@ test-smt-z3-release: $(Z3_RELEASE_ROOT)
 	cmake -S . -B build-z3-release \
 	  -DZ3_INCLUDE_DIR="$(abspath $(Z3_RELEASE_ROOT))/include" \
 	  -DZ3_LIBRARY="$(abspath $(Z3_RELEASE_ROOT))/bin/libz3.so"
-	cmake --build build-z3-release --target ebpf_smt_inst_codegen_test smt_ebpf_equiv -j
+	cmake --build build-z3-release --target ebpf-tv ebpf_smt_inst_codegen_test smt_ebpf_equiv -j
 	ctest --test-dir build-z3-release --output-on-failure
 	build-z3-release/smt_ebpf_equiv --version | grep '"full_version": "Z3 $(Z3_RELEASE_VERSION).0"'
 

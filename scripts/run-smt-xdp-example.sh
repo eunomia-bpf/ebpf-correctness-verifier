@@ -22,31 +22,10 @@ EOF
 
 "$CLANG" -target bpf -O2 -g0 -c "$tmp/base.c" -o "$tmp/base.o"
 
-python3 - "$tmp/old.ins" "$tmp/new.ins" <<'PY'
-from pathlib import Path
-import struct
-import sys
-
-BPF_ALU64_ADD_K = 0x07
-BPF_ALU64_MOV_K = 0xB7
-BPF_EXIT = 0x95
-
-
-def insn(opcode, dst=0, src=0, off=0, imm=0):
-    regs = (dst & 0x0F) | ((src & 0x0F) << 4)
-    return struct.pack("<BBhi", opcode, regs, off, imm)
-
-
-old = insn(BPF_ALU64_MOV_K, dst=0, imm=1) + insn(BPF_EXIT)
-new = (
-    insn(BPF_ALU64_MOV_K, dst=0, imm=0)
-    + insn(BPF_ALU64_ADD_K, dst=0, imm=1)
-    + insn(BPF_EXIT)
-)
-
-Path(sys.argv[1]).write_bytes(old)
-Path(sys.argv[2]).write_bytes(new)
-PY
+printf '\xB7\x00\x00\x00\x01\x00\x00\x00\x95\x00\x00\x00\x00\x00\x00\x00' \
+  >"$tmp/old.ins"
+printf '\xB7\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x01\x00\x00\x00\x95\x00\x00\x00\x00\x00\x00\x00' \
+  >"$tmp/new.ins"
 
 "$OBJCOPY" --update-section=xdp="$tmp/old.ins" "$tmp/base.o" "$tmp/old.o"
 "$OBJCOPY" --update-section=xdp="$tmp/new.ins" "$tmp/base.o" "$tmp/new.o"
@@ -54,8 +33,7 @@ PY
 if [ -n "${EBPF_TV:-}" ]; then
   cli=("$EBPF_TV")
 else
-  export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
-  cli=(python3 -m ebpf_tv)
+  cli=("$ROOT/build/ebpf-tv")
 fi
 
 "${cli[@]}" check "$tmp/old.o" "$tmp/new.o" \
@@ -66,17 +44,8 @@ fi
   --timeout 120 \
   >"$tmp/result.json"
 
-python3 - "$tmp/result.json" <<'PY'
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as result_file:
-    payload = json.load(result_file)
-
-assert payload["result"] == "PASS", payload
-reasons = [stage["reason"] for stage in payload["stages"]]
-assert "smt_equivalence_pass" in reasons, payload
-assert "generated_smt_environment" in reasons, payload
-PY
+grep -q '"result": "PASS"' "$tmp/result.json"
+grep -q '"reason": "smt_equivalence_pass"' "$tmp/result.json"
+grep -q '"reason": "generated_smt_environment"' "$tmp/result.json"
 
 cat "$tmp/result.json"

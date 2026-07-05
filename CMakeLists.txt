@@ -4,10 +4,23 @@ project(ebpf_correctness_verifier LANGUAGES CXX)
 
 option(EBPF_TV_BUILD_SMT_SMOKE "Build eBPF SMT semantics smoke tests" ON)
 
+add_executable(ebpf-tv
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/ebpf_tv.cc"
+)
+target_compile_features(ebpf-tv PRIVATE cxx_std_17)
+
+enable_testing()
+find_program(BASH_EXECUTABLE NAMES bash REQUIRED)
+
+add_test(NAME ebpf_tv_cli_smoke
+  COMMAND "${BASH_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_smoke.sh"
+    "$<TARGET_FILE:ebpf-tv>"
+)
+
 if (EBPF_TV_BUILD_SMT_SMOKE)
   find_path(Z3_INCLUDE_DIR NAMES z3++.h REQUIRED)
   find_library(Z3_LIBRARY NAMES z3 REQUIRED)
-  find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
   set(EBPF_SMT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/ebpf_smt")
   set(EBPF_SMT_CORE_SOURCES
@@ -55,23 +68,25 @@ if (EBPF_TV_BUILD_SMT_SMOKE)
   )
   target_link_libraries(smt_ebpf_equiv PRIVATE "${Z3_LIBRARY}")
 
-  enable_testing()
   add_test(NAME ebpf_smt_inst_codegen_test COMMAND ebpf_smt_inst_codegen_test)
   add_test(NAME smt_equiv_smoke
-    COMMAND "${Python3_EXECUTABLE}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/smt_equiv_smoke.py"
+    COMMAND "${BASH_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/smt_equiv_smoke.sh"
       "$<TARGET_FILE:smt_ebpf_equiv>"
+      "$<TARGET_FILE:ebpf-tv>"
   )
   add_test(NAME ebpf_tv_smt_cli_integration
-    COMMAND "${Python3_EXECUTABLE}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/smt_cli_integration.py"
+    COMMAND "${BASH_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/smt_cli_integration.sh"
       "$<TARGET_FILE:smt_ebpf_equiv>"
+      "$<TARGET_FILE:ebpf-tv>"
       "${CMAKE_CURRENT_SOURCE_DIR}"
   )
   add_test(NAME ebpf_tv_real_app_corpus
-    COMMAND "${Python3_EXECUTABLE}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/real_app_corpus.py"
+    COMMAND "${BASH_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/real_app_corpus.sh"
       "$<TARGET_FILE:smt_ebpf_equiv>"
+      "$<TARGET_FILE:ebpf-tv>"
       "${CMAKE_CURRENT_SOURCE_DIR}"
   )
 endif ()

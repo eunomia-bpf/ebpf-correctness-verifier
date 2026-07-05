@@ -11,8 +11,8 @@ make test
 
 Runs:
 
-- Python CLI/unit tests;
-- package install smoke;
+- C++ CLI smoke tests;
+- C++ SMT backend smoke tests;
 - public SMT XDP example;
 - compiled real-application corpus.
 
@@ -23,77 +23,47 @@ make test-smt-smoke
 make test-smt-z3-release
 ```
 
-`test-smt-smoke` builds `ebpf_smt_inst_codegen_test` and `smt_ebpf_equiv`, then
-runs CTest. CTest covers:
+`test-smt-smoke` builds `ebpf-tv`, `ebpf_smt_inst_codegen_test`, and
+`smt_ebpf_equiv`, then runs the non-corpus CTest smoke set. CTest covers:
 
+- C++ CLI result-model and command-line checks;
 - instruction/codegen SMT smoke tests;
 - raw `.ins` equivalence pass/fail cases;
-- map update/lookup pass/fail cases;
-- packet byte read pass/fail cases;
 - ELF-section extraction through `ebpf-tv check`;
 - legacy map metadata extraction;
-- libbpf-style BTF map metadata extraction;
-- unsupported map-type conservatism;
-- malformed BTF metadata conservatism;
 - section-prefix program-type prechecks;
 - explicit program-description compatibility checks.
-- compiled real-application corpus covering packet reads, legacy and BTF hash,
-  LRU hash, array, and per-CPU map update/lookup paths, map delete, symbolic
-  scalar helpers including modern ktime helpers, `map_lookup_percpu_elem` CPU-0
-  lookup, `get_current_task`, `get_current_task_btf`,
-  `get_netns_cookie`, TC/skb metadata helpers, `get_socket_cookie`,
-  `get_socket_uid`, socket cgroup helpers, `xdp_get_buff_len`,
-  `get_func_ip`, `get_attach_cookie`,
-  `get_func_arg` / `get_func_ret` / `get_func_arg_cnt` original-context
-  tracing lookups,
-  `get_retval` cgroup return-value reads,
-  `skb_load_bytes` and `skb_load_bytes_relative` bounded packet copies,
-  `skb_store_bytes` bounded packet writes, `xdp_load_bytes` bounded packet
-  copies, `xdp_store_bytes` bounded packet writes,
-  `skb_ancestor_cgroup_id` and `get_current_ancestor_cgroup_id` level-0
-  lookups, `get_current_comm`,
-  bounded `probe_read` and `copy_from_user` copies, bounded `probe_read_str`
-  and `get_stack` symbolic writes, `get_ns_current_pid_tgid` symbolic
-  pid/tgid writes, `get_stackid` symbolic ids over stack-trace maps,
-  `tail_call` dispatch exits over prog arrays,
-  `ringbuf_query` symbolic snapshots over ringbuf maps,
-  `perf_event_read` symbolic counters over perf-event arrays,
-  `perf_event_read_value` / `perf_prog_read_value` fixed 24-byte symbolic
-  value writes, concrete
-  counterexamples, and unsupported-helper or unsupported-map `UNKNOWN`.
 
 `test-smt-z3-release` repeats the backend gate against the pinned upstream Z3
 release used by CI.
 
 `test-corpus` runs only the compiled real-application corpus after building the
-SMT backend.
-
-## Coverage Gate
-
-```bash
-make test-python-coverage
-```
-
-Runs the Python unit tests under `coverage.py`, including subprocess CLI
-invocations, and emits:
-
-- terminal coverage report with an 80% floor;
-- HTML report under `build/python-coverage/html`;
-- Cobertura XML under `build/python-coverage/coverage.xml`.
+SMT backend. The corpus covers packet reads, legacy and BTF hash, LRU hash,
+array, and per-CPU map update/lookup paths, map delete, symbolic scalar helpers
+including modern ktime helpers, concrete counterexamples, and
+unsupported-helper or unsupported-map `UNKNOWN`.
 
 ## CLI Coverage
 
-`tests/test_cli.py` covers:
+`tests/cli_smoke.sh` covers:
 
 - `PASS`, `FAIL`, and `UNKNOWN` aggregation;
 - missing objcopy or SMT tools;
-- identity and SMT backend behavior;
+- identity backend behavior;
 - optional `--rule-command` pass/fail/unknown handling;
-- built-in SMT backend metadata generation and guards;
-- `doctor`, `selftest`, and `capabilities` output;
+- `doctor` and `capabilities` output;
 - public help hiding removed compatibility aliases and removed backend names.
 
-`tests/real_app_corpus.py` compiles real C eBPF programs and validates:
+`tests/smt_cli_integration.sh` covers:
+
+- SMT backend invocation through the public C++ CLI;
+- generated packet input descriptions for XDP sections;
+- legacy map metadata extraction;
+- explicit program-description compatibility checks;
+- section-prefix program-type prechecks;
+- local `doctor` wiring for the built SMT backend.
+
+`tests/real_app_corpus.sh` compiles real C eBPF programs and validates:
 
 - equivalent packet classifier rewrites;
 - packet classifier counterexamples;

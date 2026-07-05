@@ -21,5 +21,5 @@ The example demonstrates the equivalence-only path. It does not run a safety
 verifier; load-time and deployment safety checks are expected to happen outside
 `ebpf-tv`.
 
-By default the script runs `python3 -m ebpf_tv` from the current checkout. Set
-`EBPF_TV=/path/to/ebpf-tv` to exercise an installed CLI instead.
+By default the script runs `build/ebpf-tv` from the current checkout. Set
+`EBPF_TV=/path/to/ebpf-tv` to exercise another CLI binary instead.

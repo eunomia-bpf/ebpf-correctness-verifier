@@ -20,20 +20,10 @@ jobs:
             cmake \
             g++ \
             libz3-dev \
-            llvm \
-            python3 \
-            python3-pip \
-            python3-setuptools \
-            python3-venv \
-            python3-wheel
+            llvm
 
       - name: Run test suite
         run: make test
-
-      - name: Run Python coverage gate
-        run: |
-          python3 -m pip install --user -e '.[test]'
-          make test-python-coverage
 
   upstream-z3:
     runs-on: ubuntu-24.04
@@ -50,7 +40,6 @@ jobs:
             curl \
             g++ \
             llvm \
-            python3 \
             unzip
 
       - name: Run SMT smoke against pinned upstream Z3 release

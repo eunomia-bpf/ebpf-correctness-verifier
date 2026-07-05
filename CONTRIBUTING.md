@@ -6,12 +6,12 @@ tests, documentation, and the maintained SMT/Z3 backend.
 
 ## Development Setup
 
-Install the Python package in editable mode:
+Build the C++ CLI and SMT backend:
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install -e .
+cmake -S . -B build
+cmake --build build --target ebpf-tv smt_ebpf_equiv -j
+build/ebpf-tv --help
 ```
 
 On Ubuntu 24.04, install the same host tools used by CI:
@@ -22,12 +22,7 @@ sudo apt-get install -y --no-install-recommends \
   cmake \
   g++ \
   libz3-dev \
-  llvm \
-  python3 \
-  python3-pip \
-  python3-setuptools \
-  python3-venv \
-  python3-wheel
+  llvm
 ```
 
 Build and smoke-test the first-party SMT backend against the system Z3:
@@ -36,23 +31,22 @@ Build and smoke-test the first-party SMT backend against the system Z3:
 make test-smt-smoke
 ```
 
+Run the C++ CLI smoke tests:
+
+```bash
+make test-cli
+```
+
 Run the compiled C eBPF corpus:
 
 ```bash
 make test-corpus
 ```
 
-Run Python CLI coverage:
-
-```bash
-python3 -m pip install -e '.[test]'
-make test-python-coverage
-```
-
 Inspect local dependency wiring:
 
 ```bash
-ebpf-tv doctor --smt-equiv build/smt_ebpf_equiv
+build/ebpf-tv doctor --smt-equiv build/smt_ebpf_equiv
 ```
 
 ## Design Rules
@@ -88,14 +82,14 @@ make test-smt-z3-release
 
 Run `make test-corpus` when touching helper semantics, map metadata extraction,
 ELF section extraction, packet-input modeling, or real application fixtures.
-Run `make test-python-coverage` when changing CLI orchestration or result
-formatting.
+Run `make test-cli` and `make test-smt-smoke` when changing CLI orchestration or
+result formatting.
 
 For user-visible behavior, update the relevant docs:
 
 - `README.md` for commands users should discover quickly.
 - `docs/backend-contract.md` for backend semantics and result meanings.
-- `docs/test-plan.md` for coverage claims.
+- `docs/test-plan.md` for test coverage claims.
 - `docs/dependency-policy.md` for dependency ownership or pinning changes.
 - `docs/support-matrix.md` for helper, map, and input-model support changes.
 
