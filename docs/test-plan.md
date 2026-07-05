@@ -154,7 +154,8 @@ invocations, and emits:
   symbolic-copy equivalence;
 - `csum_diff` zero-length seed identity and 4-byte modeled-memory diff
   equivalence;
-- unsupported helper and map-type conservatism.
+- unsupported helper conservatism for `trace_printk` and `bpf_redirect`;
+- unsupported map-type conservatism for queue maps.
 
 ## Known Gaps
 

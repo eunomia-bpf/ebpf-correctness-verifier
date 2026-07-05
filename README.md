@@ -203,7 +203,8 @@ arrays, `ringbuf_query` symbolic snapshots over ringbuf maps,
 writes, `csum_diff`
 zero-length seed identity plus 4-byte modeled-memory diffs, and other
 read-only scalar helpers, plus
-unsupported-helper and unsupported-map `UNKNOWN` behavior.
+unsupported-helper and unsupported-map `UNKNOWN` behavior, including
+unsupported `bpf_redirect`.
 It is not yet a complete CO-RE-aware object equivalence checker or a complete
 model of every eBPF helper.
 

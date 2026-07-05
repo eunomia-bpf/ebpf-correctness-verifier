@@ -72,7 +72,7 @@ zero-length seed identity plus 4-byte modeled-memory diffs, concrete
 counterexamples, and
 conservative `UNKNOWN` for unsupported
 helpers or map types such as
-`trace_printk` and queue maps.
+`trace_printk`, `bpf_redirect`, and queue maps.
 
 ## Coverage
 

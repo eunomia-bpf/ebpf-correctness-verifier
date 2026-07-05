@@ -322,7 +322,7 @@ def build_capabilities() -> dict[str, object]:
                     "unsupported perf_event_read_value map types, flags, or sizes outside the modeled subset",
                     "unsupported perf_prog_read_value ctx arguments or sizes outside the modeled subset",
                     "unsupported csum_diff sizes outside static 0/4-byte modeled-memory buffers",
-                    "unsupported helpers such as trace_printk",
+                    "unsupported helpers such as trace_printk or redirect",
                     "unsupported set_retval side-effect helper",
                 ],
             },

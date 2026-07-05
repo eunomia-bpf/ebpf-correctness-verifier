@@ -65,6 +65,7 @@ static __u64 (*bpf_get_current_uid_gid)(void) = (void *)15;
 static long (*bpf_get_current_comm)(void *buf, __u32 size_of_buf) = (void *)16;
 static __u32 (*bpf_get_cgroup_classid)(void *ctx) = (void *)17;
 static __u64 (*bpf_perf_event_read)(void *map, __u64 flags) = (void *)22;
+static long (*bpf_redirect)(__u32 ifindex, __u64 flags) = (void *)23;
 static long (*bpf_perf_event_read_value)(void *map, __u64 flags,
                                          struct bpf_perf_event_value *buf,
                                          __u32 buf_size) = (void *)55;

@@ -90,6 +90,7 @@ from ebpf_fixtures import (
     probe_read_str_first_byte_mask,
     probe_read_stack_u32,
     prandom_mask,
+    redirect_call,
     jiffies64_mask,
     return_constant,
     return_input_direct,
@@ -210,6 +211,7 @@ def main(argv: list[str]) -> int:
         retval_a = tmp_path / "retval-a.ins"
         retval_b = tmp_path / "retval-b.ins"
         set_retval_unsupported = tmp_path / "set-retval-unsupported.ins"
+        redirect_unsupported = tmp_path / "redirect-unsupported.ins"
         ktime_boot_a = tmp_path / "ktime-boot-a.ins"
         ktime_boot_b = tmp_path / "ktime-boot-b.ins"
         ktime_coarse_a = tmp_path / "ktime-coarse-a.ins"
@@ -615,6 +617,7 @@ def main(argv: list[str]) -> int:
         retval_a.write_bytes(get_retval_mask(7))
         retval_b.write_bytes(get_retval_mask(7))
         set_retval_unsupported.write_bytes(set_retval_call(1))
+        redirect_unsupported.write_bytes(redirect_call())
         ktime_boot_a.write_bytes(ktime_boot_mask(7))
         ktime_boot_b.write_bytes(ktime_boot_mask(7))
         ktime_coarse_a.write_bytes(ktime_coarse_mask(7))
@@ -1405,6 +1408,13 @@ def main(argv: list[str]) -> int:
 
         code, payload, stderr = run_case(
             tool, unsupported_helper, unsupported_helper, maps, desc
+        )
+        assert code == 2, (code, payload, stderr)
+        assert payload["result"] == "UNKNOWN", payload
+        assert "unsupported helper id" in payload["reason"], payload
+
+        code, payload, stderr = run_case(
+            tool, redirect_unsupported, redirect_unsupported, maps, desc
         )
         assert code == 2, (code, payload, stderr)
         assert payload["result"] == "UNKNOWN", payload

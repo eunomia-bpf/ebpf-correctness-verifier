@@ -422,6 +422,13 @@ CASES = [
         unknown_reason="unsupported helper id",
     ),
     CorpusCase(
+        name="xdp_redirect_unsupported_is_unknown",
+        old_source="xdp_redirect_unsupported.c",
+        new_source="xdp_redirect_unsupported.c",
+        expected="UNKNOWN",
+        unknown_reason="unsupported helper id",
+    ),
+    CorpusCase(
         name="xdp_queue_map_unsupported_is_unknown",
         old_source="xdp_queue_map_unsupported.c",
         new_source="xdp_queue_map_unsupported.c",

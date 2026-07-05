@@ -54,6 +54,7 @@ BPF_FUNC_GET_CURRENT_UID_GID = 15
 BPF_FUNC_GET_CURRENT_COMM = 16
 BPF_FUNC_GET_CGROUP_CLASSID = 17
 BPF_FUNC_PERF_EVENT_READ = 22
+BPF_FUNC_REDIRECT = 23
 BPF_FUNC_SKB_LOAD_BYTES = 26
 BPF_FUNC_GET_STACKID = 27
 BPF_FUNC_CSUM_DIFF = 28
@@ -583,6 +584,17 @@ def tail_call(index: int = 0, map_id: int = 0, original_ctx: bool = True) -> byt
             load_map_id(dst=2, map_id=map_id),
             raw_insn(BPF_ALU64_MOV_K, dst=3, imm=index),
             raw_insn(BPF_CALL, imm=BPF_FUNC_TAIL_CALL),
+        ]
+    )
+
+
+def redirect_call(ifindex: int = 1, flags: int = 0) -> bytes:
+    return b"".join(
+        [
+            raw_insn(BPF_ALU64_MOV_K, dst=1, imm=ifindex),
+            raw_insn(BPF_ALU64_MOV_K, dst=2, imm=flags),
+            raw_insn(BPF_CALL, imm=BPF_FUNC_REDIRECT),
+            raw_insn(BPF_EXIT),
         ]
     )
 

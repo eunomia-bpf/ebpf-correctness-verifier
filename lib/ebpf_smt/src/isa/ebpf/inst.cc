@@ -1193,10 +1193,6 @@ void inst::regs_to_read(vector<int>& regs) const {
         case BPF_FUNC_xdp_store_bytes: regs = {1, 2, 3, 4}; return;
         case BPF_FUNC_ktime_get_tai_ns: return;
         case BPF_FUNC_tail_call: regs = {1, 2, 3}; return;
-        case BPF_FUNC_redirect: regs = {1, 2}; return;
-        case BPF_FUNC_xdp_adjust_head: regs = {1, 2}; return;
-        case BPF_FUNC_redirect_map: regs = {1, 2, 3}; return;
-        case BPF_FUNC_fib_lookup: regs = {1, 2, 3, 4}; return;
         default: cout << "Error: unknown function id " << _imm << endl; return;
       }
     case EXIT: return;
@@ -1284,8 +1280,6 @@ void inst::mem_access_regs(vector<int>& mem_access_regs) const {
       case BPF_FUNC_perf_prog_read_value: mem_access_regs = {2}; return;
       case BPF_FUNC_copy_from_user: mem_access_regs = {1, 3}; return;
       case BPF_FUNC_tail_call: mem_access_regs = {1}; return;
-      case BPF_FUNC_xdp_adjust_head: mem_access_regs = {1}; return;
-      case BPF_FUNC_fib_lookup: mem_access_regs = {1, 2}; return;
       default: return;
     }
   }

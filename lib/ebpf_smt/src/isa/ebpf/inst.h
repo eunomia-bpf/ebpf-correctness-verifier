@@ -167,10 +167,6 @@ static const int sp_bpf_func[] = {
   BPF_FUNC_get_branch_snapshot,
   BPF_FUNC_ktime_get_tai_ns,
   BPF_FUNC_tail_call,
-  BPF_FUNC_redirect,
-  BPF_FUNC_xdp_adjust_head,
-  BPF_FUNC_redirect_map,
-  BPF_FUNC_fib_lookup,
 };
 
 static constexpr int SP_BPF_FUNC_MAX_ID = (sizeof(sp_bpf_func) / sizeof(int));
