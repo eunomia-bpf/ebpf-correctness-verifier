@@ -108,4 +108,5 @@ grep -q '"reason": "program_type_mismatch"' "$tmp/section-mismatch.json"
 grep -q '"result": "PASS"' "$tmp/doctor.json"
 grep -q '"reason": "smt_equiv_version"' "$tmp/doctor.json"
 
-"$REPO_ROOT/scripts/run-smt-xdp-example.sh" >/dev/null
+SMT_EQUIV="$SMT_EQUIV" EBPF_TV="$EBPF_TV" \
+  "$REPO_ROOT/scripts/run-smt-xdp-example.sh" >/dev/null
